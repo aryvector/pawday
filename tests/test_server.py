@@ -49,7 +49,7 @@ class Server:
     """A throwaway copy of the app: <tmp>/app (server.py + fixture static), <tmp>/config, <tmp>/data."""
     ips = 0
 
-    def __init__(self, origin=None, now=None):
+    def __init__(self, origin=None, now=None, base=BASE):
         self.home = tempfile.mkdtemp(prefix="pawday-test-")
         self.app, self.conf, self.data = (os.path.join(self.home, d) for d in ("app", "config", "data"))
         for name, body in STATIC.items():
@@ -65,7 +65,7 @@ class Server:
             conf = json.load(f)
         self.port = free_port()
         self.origin = origin or f"http://127.0.0.1:{self.port}"
-        conf.update(port=self.port, origin=self.origin)
+        conf.update(port=self.port, origin=self.origin, base=base)
         conf["users"]["sam"]["stickers"] = [{"file": "a.png", "c": [50, 40, 1.5]},
                                             {"file": "missing.png", "c": [0, 0, 1]}]
         with open(os.path.join(self.conf, "config.json"), "w", encoding="utf-8") as f:
@@ -740,6 +740,29 @@ class Routes(ServerCase):
         for path in ("/", "/api/me", "/planx/", "/plan-x/api/me", "/PLAN/", "/other/plan/",
                      "http://evil.example/plan/", "/static/app.mjs"):
             self.assertEqual(self.s.req("GET", path).status, 404, path)
+
+
+class RootMode(unittest.TestCase):
+    def test_s51_an_empty_base_serves_the_whole_origin(self):
+        """S51: base "" (the app on its own subdomain): routes under /, cookie Path=/, link <origin>/#p=, no redirect."""
+        s = Server(base="")
+        try:
+            self.assertEqual(s.req("GET", "/").body, STATIC["index.html"])
+            self.assertEqual(s.req("GET", "/static/app.mjs").status, 200)
+            self.assertEqual(s.req("GET", "/api/me").json(), [])
+            for path in ("/plan", "/plan/", "/plan/api/me", "/static/notes.txt"):
+                self.assertEqual(s.req("GET", path).status, 404, path)
+            link, token = s.link("alex")
+            self.assertEqual(link, f"{s.origin}/#p={token}")
+            r = s.req("POST", "/api/pair/claim", {"token": token, "name": "phone", "kind": "phone"})
+            self.assertEqual(r.status, 200, r.body)
+            self.assertIn("; Path=/;", r.headers["set-cookie"])
+            cookie = r.headers["set-cookie"].split(";")[0]
+            self.assertEqual(s.req("GET", "/api/u/alex/state", cookie=cookie).status, 200)
+            self.assertEqual(s.req("PATCH", "/api/u/alex/state", {"me": {"prefs": {"theme": "light"}}},
+                                   cookie=cookie).status, 200)
+        finally:
+            s.close()
 
 
 class Restore(ServerCase):

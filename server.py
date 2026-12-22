@@ -215,7 +215,8 @@ def load_config():
     need(isinstance(c, dict), "config")
     need(isinstance(c.get("origin"), str) and re.fullmatch(r"https?://[a-z0-9.-]+(:\d{1,5})?", c["origin"]),
          "origin")
-    need(isinstance(c.get("base"), str) and re.fullmatch(r"(/[a-z0-9-]+)+", c["base"]), "base")
+    c.setdefault("base", "")  # empty: the app is the whole origin (its own subdomain); else a path such as /plan
+    need(isinstance(c["base"], str) and re.fullmatch(r"(/[a-z0-9-]+)*", c["base"]), "base")
     need(is_int(c.get("port"), 1, 65535), "port")
     need(isinstance(c.get("users"), dict) and 1 <= len(c["users"]) <= 10, "users")
     c.setdefault("sharedStarter", [])
@@ -255,7 +256,7 @@ def cookie_name(user):
 
 
 def cookie(user, token, age=COOKIE_AGE):
-    return (f"{cookie_name(user)}={token}; Path={CONF['base']}" + ("" if LOCAL else "; Secure")
+    return (f"{cookie_name(user)}={token}; Path={CONF['base'] or '/'}" + ("" if LOCAL else "; Secure")
             + f"; HttpOnly; SameSite=Strict; Max-Age={age}")
 
 
@@ -532,7 +533,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self):
         method, base = self.command, CONF["base"]
         path = self.path.split("?", 1)[0]
-        if path == base:
+        if base and path == base:
             return self.send(308, headers=[("Location", base + "/")])
         if not path.startswith(base + "/"):
             raise Status(404)

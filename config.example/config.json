@@ -1,6 +1,6 @@
 {
   "origin": "http://127.0.0.1:8377",
-  "base": "/plan",
+  "base": "",
   "port": 8377,
   "users": {
     "alex": {
