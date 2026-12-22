@@ -156,7 +156,7 @@ DAY = obj({"type": is_key, "ticks": kmap(one, 100), "cnt": kmap(num(0, 99), 100)
            "wakeAt": lambda v: isinstance(v, str) and HHMM.fullmatch(v) is not None, "walkMin": num(0, 600),
            "sum": lambda v: arr(num(0, 999), 2)(v) and len(v) == 2})
 SHARED_DAY = obj({"ticks": kmap(is_user, 100), "cnt": kmap(num(0, 99), 100), "lst": lists,
-                  "paws": kmap(arr(is_user, 30), 100)})
+                  "paws": kmap(kmap(is_user, 30), 100)})  # outings {outingId: userId}
 PREFS = obj({"theme": lambda v: v in ("dark", "light"), "flen": num(1, 120), "blen": num(1, 60)})
 ENTRY = obj({"title": lambda v: is_str(v, 80) and v.strip() != "", "type": lambda v: v in ("book", "project"),
              "date": lambda v: is_date(v) and v >= "2020-01-01", "rating": num(0, 5), "note": text(200)},

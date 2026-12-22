@@ -1,7 +1,7 @@
 // pawday view "diary": the sticker diary with two kawaii cockapoos. Every character is original.
 // Lifted from the approved design sample by script, bound to the s of core.mjs. The interface is at the top of app.mjs.
 import {esc, safeUrl, linkLabel, hhmm, rows, counted, isDone, away, cnt, prog, left, LI, dayLbl, dayIso, yearStats,
-  ALL, DAYN, KINDS0, LK, LT, lyear, lcnt, lgoal, won, nOf} from "./core.mjs";
+  ALL, DAYN, KINDS0, LK, LT, lyear, lcnt, lgoal, won, nOf, role, tOf} from "./core.mjs";
 
 /* ---------------- drawing helpers ---------------- */
 const f=n=>(Math.round(n*10)/10).toString();
@@ -147,7 +147,6 @@ const ICON=(bg,fg="#0e0e0e")=>`<svg viewBox="0 0 512 512" aria-hidden="true"><re
 const PINK="#ff8fb1",LIME="#c6ff00";
 
 /* ---------------- small helpers on the s of core.mjs ---------------- */
-const tOf=(s,k)=>{const r=s.plan.find(x=>x.k===k);return r&&r.t||""};
 const mIso=(s,n)=>new Date(Date.UTC(+s.date.slice(0,4),+s.date.slice(5,7)-1+n,1)).toISOString().slice(0,10);
 // day types a row can be limited to: the person's own list, or the built-in weekday and weekend kinds
 const TYPES=s=>{const d=[...KINDS0.wd,...KINDS0.we],L=s.kinds.every(x=>d.some(y=>y[0]===x[0]&&y[1]===x[1]))?d:s.kinds;return L.filter((x,i)=>L.findIndex(y=>y[0]===x[0])===i)};
@@ -176,8 +175,8 @@ function ctl(s,r,i){
  if(r.kind==="dogs"){const n=s.paws[r.k]||0,by=s.pawBy[r.k]||[];
   return `<span class="paws">${[0,1,2,3].map(j=>{const on=j<n,a=on&&by[j]!==s.me,who=s.people[by[j]]||"";return `<button class="paw${a?" by-a":""}" data-a="paw" data-k="${r.k}" data-i="${j}" aria-pressed="${on}" aria-label="dog outing ${j+1}${a?", done by "+esc(who):""}">${PAW}${a?`<i class="bya" aria-hidden="true">${esc(who.slice(0,1))}</i>`:""}</button>`}).join("")}</span>`+menu}
  let h="";
- if(r.k==="wake"&&on)h+=`<input class="val vin" type="time" data-a="wakeset" value="${esc(s.wakeAt)}" aria-label="woke up at" title="woke up at">`;
- if(r.k==="walk"&&on)h+=`<span class="val" title="minutes walked"><input class="vin vn" type="number" min="0" max="600" data-a="walkset" value="${s.walkMin}" aria-label="minutes walked"><small> min</small></span>`;
+ if(role(r,"wake")&&on)h+=`<input class="val vin" type="time" data-a="wakeset" value="${esc(s.wakeAt)}" aria-label="woke up at" title="woke up at">`;
+ if(role(r,"walk")&&on)h+=`<span class="val" title="minutes walked"><input class="vin vn" type="number" min="0" max="600" data-a="walkset" value="${s.walkMin}" aria-label="minutes walked"><small> min</small></span>`;
  if(!on&&r.kind==="timed")h+=`<button class="fo" data-a="focus" data-k="${r.k}" aria-label="start the ${r.min} minute timer for ${L}">${ic("play")}</button>`;
  else if(!on&&r.kind!=="count")h+=`<button class="fo" data-a="focus" data-k="${r.k}" aria-label="focus timer for ${L}">${ic("timer")}</button>`;
  // a counter ticks itself at its goal, so its sticker only shows the state
@@ -271,7 +270,7 @@ function yearView(s){const Y=s.yearOf,HAB=s.HAB,hi=HAB.findIndex(x=>x[0]===s.hab
  MON.forEach((mn,m)=>{const dim=new Date(Date.UTC(s.year,m+1,0)).getUTCDate();grid+=`<span class="ml">${mn}</span>`;
   for(let d=1;d<=31;d++){const e=by[m*100+d];if(d>dim){grid+="<span></span>";continue}
    grid+=e?`<i class="${h==="all"?"h"+lvl(e.pct):e.hb[h]==null?"h0":e.hb[h]?"hd":"hm"}${e.td?" td":""}"></i>`:`<i class="hf"></i>`}});
- const {n,avg,perfect,best,cur}=st;
+ const {n,avg,perfect,best}=st;
  const am=st.mood,aE=st.energy;
  const label=hi<0?"done % per day":esc(HAB[hi][1])+": done or missed";
  return `${topBar(s,"year")}<div class="pg one" style="margin-top:14px"><span class="wt a" aria-hidden="true"></span>
@@ -280,7 +279,7 @@ function yearView(s){const Y=s.yearOf,HAB=s.HAB,hi=HAB.findIndex(x=>x[0]===s.hab
  <div class="yg"><section aria-label="year heatmap"><div class="heat" role="img" aria-label="${s.year}, ${label}; ${n} days tracked" style="--rcx:${col||"#ff7fa6"}">${grid}</div>
   <p class="hleg">${hi<0?`less <i style="background:var(--line)"></i><i style="background:var(--hm1)"></i><i style="background:var(--hm2)"></i><i style="background:var(--hm3)"></i><i style="background:var(--hm4)"></i> more · outlined = still to come`:`<i style="background:${col}"></i> done <i style="background:var(--line)"></i> missed · outlined = still to come`}</p></section>
  <section aria-label="year stats">${H(hi<0?"the year so far":esc(HAB[hi][1]))}<dl class="kv">${hi<0?`<div><dt>days tracked</dt><dd>${n}</dd></div><div><dt>average done</dt><dd>${avg}%</dd></div><div><dt>perfect days</dt><dd>${perfect}</dd></div><div><dt>best run of 80%+ days</dt><dd>${best}</dd></div>`
-  :`<div><dt>done</dt><dd>${st.done} of ${st.due} days</dd></div><div><dt>this year</dt><dd>${st.pct}%</dd></div><div><dt>best streak</dt><dd>${best} days</dd></div><div><dt>current streak</dt><dd>${cur} days</dd></div>${HAB[hi][2]?`<div><dt>average a day</dt><dd>${st.avgV.toFixed(1)} ${esc(HAB[hi][4])}</dd></div>`:""}`}
+  :`<div><dt>done</dt><dd>${st.done} of ${st.due} days</dd></div><div><dt>this year</dt><dd>${st.pct}%</dd></div><div><dt>best streak</dt><dd>${best} days</dd></div><div><dt>current streak</dt><dd>${s.curOf(h)} days</dd></div>${HAB[hi][2]?`<div><dt>average a day</dt><dd>${st.avgV.toFixed(1)} ${esc(HAB[hi][4])}</dd></div>`:""}`}
   <div><dt>average mood</dt><dd>${am?MOODS[am-1][0]:"–"}</dd>${am?`<span class="tok" aria-hidden="true">${moodFace(am-1)}</span>`:""}</div><div><dt>average energy</dt><dd>${aE==="–"?aE:aE+" of 5"}</dd></div></dl>
   <p class="cap">The CSV has one line a day: date, done %, each habit (1 done, 0 not, blank when not due), the amounts for counters, lists and timed rows, mood and energy. Names and notes stay out.</p>
   ${s.hasLog?`<div class="lfy">${H("finished in "+s.year)}${LK.map(k=>ltRow(s,s.year,k)).join("")}<button class="btn sm" data-a="go" data-k="log">${ic("list")}open the finished log</button></div>`:""}</section></div></div>`}

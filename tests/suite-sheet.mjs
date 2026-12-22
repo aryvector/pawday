@@ -142,7 +142,7 @@ export default async function sheet(T) {
   await A.click("[data-a=paw][data-k=dogs]");
   check("S6 one back", [await pawCv(), await roOn("dogs"), await pct(), await toast()], ["3 of 4 outings · Alex", false, "50%", "dog outing unticked"]);
   await synced();
-  check("S6 the outings are in the shared document", await A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>j.shared.days[${J(DAY)}].paws.dogs)`), ["alex", "alex", "alex"]);
+  check("S6 the outings are in the shared document", await A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>{const m=j.shared.days[${J(DAY)}].paws.dogs;return Object.keys(m).sort().map(i=>m[i])})`), ["alex", "alex", "alex"]);
 
   // S7 focus timer
   await A.click("[data-a=focus][data-k=bed]");

@@ -361,10 +361,11 @@ class Store(ServerCase):
         self.assertEqual(self.state(), before)
         r = self.patch({"me": {"rows": {"dogs": None}},
                         "shared": {"rows": {"pills": {"l": "Pills", "kind": "tick"}},
-                                   "days": {"2026-12-10": {"ticks": {"pills": "alex"}, "paws": {"dogs": ["alex", "sam"]}}}}})
+                                   "days": {"2026-12-10": {"ticks": {"pills": "alex"}, "paws": {"dogs": {"o1": "alex", "o2": "sam"}}}}}})
         self.assertEqual(r.status, 200, r.body)
         self.assertEqual(r.json(), {"me": before["me"]["rev"] + 1, "shared": before["shared"]["rev"] + 1})
-        self.bad({"shared": {"days": {"2026-12-10": {"paws": {"dogs": ["zed"]}}}}})
+        self.bad({"shared": {"days": {"2026-12-10": {"paws": {"dogs": {"o1": "zed"}}}}}})
+        self.bad({"shared": {"days": {"2026-12-10": {"paws": {"dogs": ["alex"]}}}}})
         self.bad({"shared": {"days": {"2026-12-10": {"mood": 3}}}})
 
     def test_s14_log_only_for_users_with_the_feature(self):

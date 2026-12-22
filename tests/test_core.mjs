@@ -131,7 +131,7 @@ test("C9 counter: ticks itself at the goal, clamps 0-99, undo",()=>{
 
 test("C10 timed task and focus timer: end time, pause, resume, self-tick at the end, manual tick",()=>{
  const st=run(mk(),{a:"focus",k:"read"});
- assert.deepEqual({...st.ui.timer,end:0},{k:"read",l:"Read",phase:"focus",left:1200,len:20,auto:1,run:true,end:0});
+ assert.deepEqual({...st.ui.timer,end:0},{k:"read",d:T0,l:"Read",phase:"focus",left:1200,len:20,auto:1,run:true,end:0});
  assert.equal(V(st,NOW+60000).timer.left,1140);
  assert.equal(act(st,{a:"tdue",now:NOW+1000}),st,"not due yet");
  const done=act(st,{a:"tdue",now:NOW+1200000}),s=V(done);
@@ -192,13 +192,17 @@ test("C14 month: one value per day, weekday of the 1st, future days empty",()=>{
  const f=V(mk({date:"2026-02-10"}));assert.equal(f.mdays.length,28);assert.equal(f.mlead,6);
 });
 
-test("C15 old days use the frozen sum, recent days are counted live; the sum is written for 7 days",()=>{
+test("C15 old days read their sum, recent days are counted live; a change writes the sum at any age; the last 7 days are refreshed",()=>{
  const st=mk();st.me.days["2026-11-20"]={sum:[1,4]};st.me.days["2026-12-08"]={sum:[9,9]};
  const by=Object.fromEntries(V(st).yearOf.map(e=>[e.iso,e.pct]));
  assert.equal(by["2026-11-20"],25);assert.equal(by["2026-12-08"],0);
  let t=run(mk(),{a:"tick",k:"wake"});assert.deepEqual(day(t).sum,[1,12]);
- t=run(mk({date:"2026-11-20"}),{a:"tick",k:"wake"});assert.equal(day(t,"2026-11-20").sum,undefined,"older than 7 days: frozen");
- t=run(mk({date:"2026-12-03"}),{a:"tick",k:"wake"});assert.ok(day(t,"2026-12-03").sum,"7 days back is still written");
+ t=run(mk({date:"2026-11-20"}),{a:"tick",k:"wake"});assert.deepEqual(day(t,"2026-11-20").sum,[1,12],"a day 20 days back is written too");
+ assert.equal(V({...t,date:T0}).yearOf.find(e=>e.iso==="2026-11-20").pct,8,"and the year shows it");
+ // the other person's shared tick lands after my last action; my next action anywhere refreshes the last 7 days
+ const o=run(mk({date:"2026-12-04"}),{a:"tick",k:"wake"});o.shared.days["2026-12-04"]={ticks:{feed:"sam"}};
+ const r=run(o,{a:"mood",k:"3"});assert.deepEqual(day(r,"2026-12-04").sum,[2,12]);
+ assert.equal(day(run(mk(),{a:"mood",k:"3"}),"2026-12-02").sum,undefined,"no day is made just for a sum");
 });
 
 test("C16 wake and walk: ticking records them, unticking clears, values can be corrected",()=>{
@@ -260,8 +264,9 @@ test("C20 shared rows: my tick is stored with my id, the other person's tick sho
 });
 
 test("C21 dogs: tap an outing to fill up to it, tap the last again to take it back, shared marks who",()=>{
- let st=run(mk(),{a:"paw",k:"dogs",i:2});assert.deepEqual(st.shared.days[T0].paws.dogs,["alex","alex","alex"]);
- st=run(st,{a:"paw",k:"dogs",i:2});assert.deepEqual(st.shared.days[T0].paws.dogs,["alex","alex"]);assert.equal(V(st).toast.m,"dog outing unticked");
+ const out=st=>{const m=st.shared.days[T0].paws.dogs;return Object.keys(m).sort().map(i=>m[i])};
+ let st=run(mk(),{a:"paw",k:"dogs",i:2});assert.deepEqual(out(st),["alex","alex","alex"]);assert.ok(Object.keys(st.shared.days[T0].paws.dogs).every(C.okKey));
+ st=run(st,{a:"paw",k:"dogs",i:2});assert.deepEqual(out(st),["alex","alex"]);assert.equal(V(st).toast.m,"dog outing unticked");
  const s=V(run({...st,profile:B,ui:UI0(T0)},{a:"paw",k:"dogs",i:3}));
  assert.deepEqual(s.pawBy.dogs,["alex","alex","sam","sam"]);assert.ok(C.isDone(s,R(s,"dogs")));
  assert.equal(run(st,{a:"paw",k:"dogs",i:4}),st);assert.equal(run(st,{a:"paw",k:"feed",i:0}),st);
@@ -271,7 +276,7 @@ test("C21 dogs: tap an outing to fill up to it, tap the last again to take it ba
 
 test("C22 yesterday: open rows of a used day, fill in or carry to today",()=>{
  const st=mk();st.me.days["2026-12-09"]={ticks:{wake:1,walk:1,focus:1,read:1,bed:1},cnt:{water:8},lst:{shop:{t0:{l:"milk",on:1,o:0}}}};
- st.shared.days["2026-12-09"]={ticks:{feed:"sam"},paws:{dogs:["sam","sam","sam","sam"]}};
+ st.shared.days["2026-12-09"]={ticks:{feed:"sam"},paws:{dogs:{o1:"sam",o2:"sam",o3:"sam",o4:"sam"}}};
  let s=V(st);assert.equal(s.yd,1);assert.deepEqual(s.ydRows,[{k:"shop",l:"Groceries"}]);assert.equal(s.ydLbl,"Wed 9");
  const done=run(st,{a:"ydo",k:"shop"});assert.equal(day(done,"2026-12-09").ticks.shop,1);assert.equal(V(done).yd,0);
  assert.ok(Object.values(day(done,"2026-12-09").lst.shop).every(i=>i.on));assert.equal(V(done).toast.m,"Groceries done on Wed 9");
@@ -593,8 +598,8 @@ test("C48 backup sanitiser: wrong files refused with a message; caps match the s
 });
 
 test("C49 backup round-trip and restore with undo",()=>{
- const st=mk({profile:B});st.me.days[T0]={ticks:{wake:1},cnt:{water:2},lst:{shop:{t0:{l:"milk",on:1,o:0}}},mood:3,note:"fine",wakeAt:"06:40",walkMin:30,sum:[1,12],skip:{walk:1}};
- st.me.days["2026-12-09"]={extra:{x1:{...row("Extra"),from:"2026-12-08"}},moved:{bed:"2026-12-11"},type:"office"};
+ const st=mk({profile:B});st.me.days[T0]={ticks:{wake:1},cnt:{water:2},lst:{shop:{t0:{l:"milk",on:1,o:0}}},mood:3,note:"fine",wakeAt:"06:40",walkMin:30,sum:[1,11],skip:{walk:1}};
+ st.me.days["2026-12-09"]={extra:{x1:{...row("Extra"),from:"2026-12-08"}},moved:{bed:"2026-12-11"},type:"office",sum:[0,13]};
  st.me.prefs={theme:"dark",flen:30};st.me.log={e1:{title:"Book",type:"book",date:"2026-05-01",rating:3,note:"n"}};st.me.logGoals={"2026":{book:12}};
  const file=JSON.parse(JSON.stringify(C.backupOf(st.me,"2026-12-10T16:05")));
  assert.equal(file.rev,undefined);assert.equal(file.app,"pawday");
@@ -680,4 +685,70 @@ test("C54 two devices tick different items of an untouched list at once: both me
  // untick stores no `on:0`, so it cannot undo another device's item either
  const st=run(mk(),{a:"tick",k:"shop"},{a:"tick",k:"shop"});assert.ok(Object.values(st.me.days[T0].lst.shop).every(i=>!("on" in i)));
  assert.ok(!("on" in Object.values(run(mk(),{a:"iadd",k:"shop",l:"tea"}).me.days[T0].lst.shop).pop()));
+});
+
+/* ---------------- review fixes ---------------- */
+test("C55 undo keeps what came after the action: a later own tick, the other person's tick, and a fresh sum",()=>{
+ let st=run(mk(),{a:"skip",k:"wake"},{a:"tick",k:"walk"});assert.ok(st.ui.undo,"the skip's undo is still offered");
+ st=run(st,{a:"undo"});assert.ok(!V(st).skip.wake);assert.equal(day(st).ticks.walk,1,"the later tick stays");assert.deepEqual(day(st).sum,[1,12]);
+ const s0=mk();s0.shared.rows.water={...s0.me.rows.water,n:1};delete s0.me.rows.water;
+ let t=run(s0,{a:"cinc",k:"water"});assert.ok(t.ui.undo);
+ t={...t,shared:applyPatch(t.shared,{days:{[T0]:{ticks:{feed:"sam"}}}})};t=run(t,{a:"undo"});
+ assert.equal(t.shared.days[T0].ticks.feed,"sam","Sam's tick stays");assert.equal(t.shared.days[T0].cnt,undefined);
+ const p=run(mk(),{a:"skip",k:"wake"},{a:"undo"});assert.equal(p.me.days[T0],undefined,"nothing else there: the day goes as before");
+});
+
+test("C56 a row moved on many times keeps a key of its own each day; unmove takes back every copy",()=>{
+ let st=mk();st.me.rows.focuz={...st.me.rows.focus,l:"Focus two"};st.me.order.push("focuz");
+ const keyOn=(st,d,l)=>V({...st,date:d}).extra.find(r=>r.l===l&&r.fromDate===addDays(d,-1)).k;
+ for(let i=0;i<6;i++){const d=addDays(T0,i);for(const l of ["Focus block","Focus two"]){
+  const k=i?keyOn(st,d,l):l==="Focus block"?"focus":"focuz";assert.ok(C.okKey(k),k);st=run({...st,date:d},{a:"moveto",k,v:addDays(d,1)})}}
+ const last=V({...st,date:addDays(T0,6)});assert.deepEqual(last.extra.map(r=>r.l).sort(),["Focus block","Focus two"]);
+ st=run({...st,date:T0},{a:"unmove",k:"focus"});
+ for(let i=1;i<=6;i++)assert.ok(!V({...st,date:addDays(T0,i)}).extra.some(r=>r.l==="Focus block"),"no copy left on day "+i);
+ assert.ok(V({...st,date:addDays(T0,6)}).extra.some(r=>r.l==="Focus two"));
+});
+
+test("C57 the focus timer ticks the day it was started on, not the day on screen",()=>{
+ const y=addDays(T0,-1);let st=run(mk({date:y}),{a:"focus",k:"read"});st={...st,date:T0};
+ const d=act(st,{a:"tdue",now:NOW+1200000});assert.equal(day(d,y).ticks.read,1);assert.equal(day(d).ticks?.read,undefined);
+ let f=run(mk({date:y}),{a:"focus",k:"wake"});f=run({...f,date:T0},{a:"ttick"});assert.equal(day(f,y).ticks.wake,1);assert.equal(day(f).ticks?.wake,undefined);
+});
+
+test("C58 making a shared row personal again keeps what was done while shared; outings become a count",()=>{
+ const y=addDays(T0,-1);let st=run(mk({date:y}),{a:"paw",k:"dogs",i:2});
+ st={...st,date:T0,shared:applyPatch(st.shared,{days:{[y]:{ticks:{feed:"sam"}}}})};st=run(st,{a:"paw",k:"dogs",i:0});
+ st=run(st,{a:"eshare",k:"dogs",v:"0"},{a:"eshare",k:"feed",v:"0"});
+ assert.equal(V(st).paws.dogs,1);assert.equal(V({...st,date:y}).paws.dogs,3);assert.equal(V({...st,date:y}).ticks.feed,1);
+ assert.equal(day(st,y).cnt.dogs,3);assert.ok(day(st,y).sum,"the day's sum is written");
+});
+
+test("C59 a shared or moved wake or walk row keeps its extras: wake time, walk minutes, walk column, wake goal",()=>{
+ let st=run(mk(),{a:"eshare",k:"walk",v:"1"},{a:"eshare",k:"wake",v:"1"});
+ const wk=st.me.order.find(k=>k.startsWith("walk-")),wa=st.me.order.find(k=>k.startsWith("wake-"));assert.ok(wk&&wa&&C.okKey(wk)&&C.okKey(wa));
+ assert.ok(C.role({k:wk},"walk")&&!C.role({k:"sidewalk"},"walk")&&C.role({k:"m1210-walk"},"walk"));
+ st=run(st,{a:"tick",k:wk},{a:"tick",k:wa});assert.equal(day(st).walkMin,30);assert.equal(day(st).wakeAt,"12:48");
+ const s=V(st);assert.equal(s.weekP[3].walk,30);assert.equal(s.wakeGoal,405);
+ st=run(st,{a:"tick",k:wk});assert.equal(day(st).walkMin,undefined);
+ let m=run(mk(),{a:"moveto",k:"walk",v:"2026-12-11"});const ck=V({...m,date:"2026-12-11"}).extra[0].k;
+ m=run({...m,date:"2026-12-11"},{a:"tick",k:ck});assert.equal(day(m,"2026-12-11").walkMin,30);
+});
+
+test("C60 two people tapping a shared dogs outing at once both keep it",()=>{
+ const st0=mk(),a=run(st0,{a:"paw",k:"dogs",i:0}),b=run({...st0,profile:B,ui:UI0(T0)},{a:"paw",k:"dogs",i:0});
+ const pa=diff(st0.shared,a.shared),pb=diff(st0.shared,b.shared);
+ for(const both of [applyPatch(applyPatch(st0.shared,pa),pb),applyPatch(applyPatch(st0.shared,pb),pa)]){
+  const s=V({...st0,shared:both});assert.equal(s.paws.dogs,2);assert.deepEqual([...s.pawBy.dogs].sort(),["alex","sam"])}
+});
+
+test("C61 a streak row that is never due stops looking back after a year without a due day",()=>{
+ const st=mk();st.me.rows.wake.types=["never"];st.me.days["1996-01-01"]={};let n=0;
+ const get=d=>{n++;return C.dayOf(st.me,st.shared,A,d)};assert.equal(C.streakOf(get,{...st.me.rows.wake,k:"wake"},T0,"1996-01-01"),0);
+ assert.ok(n<=368,String(n));
+});
+
+test("C62 the year view's current streak carries over 1 January, like the day view",()=>{
+ const N2=new Date(2027,0,3,12).getTime(),st=mk({date:"2027-01-03",today:"2027-01-03",ui:UI0("2027-01-03")});
+ for(let i=0;i<10;i++)st.me.days[addDays("2026-12-25",i)]={ticks:{wake:1}};
+ const s=V(st,N2);assert.equal(s.curOf("wake"),10);assert.equal(Object.fromEntries(s.streakL)["Wake up"],10);
 });

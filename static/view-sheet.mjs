@@ -1,7 +1,7 @@
 // pawday view "sheet": the drafting sheet, dark or light. Lifted from the approved design sample, bound to
 // the real `s` (core.mjs viewOf + the fields app.mjs adds; both documented at the top of app.mjs). Interface: render, afterPaint, tick.
 // Every user-made string goes through esc(); data-k/data-v/data-i values too.
-import {esc,safeUrl,linkLabel,hhmm,counted,isDone,away,cnt,prog,left,rows,LI,dayLbl,dayIso,yearStats,DAYN,ALL,KINDS0} from "./core.mjs";
+import {esc,safeUrl,linkLabel,hhmm,counted,isDone,away,cnt,prog,left,rows,LI,dayLbl,dayIso,yearStats,DAYN,ALL,KINDS0,role,rowOf,tOf} from "./core.mjs";
 const f=n=>(Math.round(n*10)/10).toString();
 const mmss=v=>Math.floor(v/60)+":"+String(v%60).padStart(2,"0");
 /* ---------------- icons: one stroke family ---------------- */
@@ -148,7 +148,6 @@ const MH=["M","T","W","T","F","S","S"];
    dogs walk onto it; at 100% they reach home and its window lights up. Drawn in thin lines with dimensions. */
 const pathOf=N=>{const P=[[0,0]];let i=0,j=0;for(let n=1;n<=N;n++){if(n%3===0)j--;else i++;P.push([i,j])}return P};
 const arrow=(x,y,dir,cls)=>`<path class="${cls||"fgf"}" d="M${n1(x)} ${n1(y)}l${dir*8} -3v6z"/>`;
-const tOf=(s,k)=>(s.plan.find(r=>r.k===k)||{}).t||"";
 function park(s,W,D){const {have,need}=cnt(s),N=need,p=prog(s),end=N>0&&have>=N,wide=W>500,H=wide?300:316;
  const ox=wide?430:70,oy=wide?150:200,tw=Math.min(wide?56:44,2*(W-ox-34)/(N+2.6)),th=tw/2,k=tw/56,ds=DET[D];
  const P=(i,j)=>[ox+(i-j)*tw/2,oy+(i+j)*th/2],PA=pathOf(N);
@@ -216,8 +215,8 @@ function ctl(s,r){const K=esc(r.k);
  const on=isDone(s,r),L=esc(r.l),by=on&&s.by[r.k]&&who(s,s.by[r.k]),menu=`<button class="ib mo" data-a="menu" data-k="${K}" aria-expanded="${s.menu===r.k}" aria-label="more for ${L}: skip or move to another day">${ic("dots")}</button>`;
  let h="";
  // tap the value to correct it: the wake time and the walk length are filled in by the tick
- if(r.k==="wake"&&on&&s.wakeAt)h+=`<input class="val" type="time" data-a="wakeset" value="${esc(s.wakeAt)}" aria-label="woke up at">`;
- if(r.k==="walk"&&on&&s.walkMin)h+=`<label class="val"><input type="number" data-a="walkset" min="0" max="600" value="${+s.walkMin||0}" aria-label="walk minutes"><small>min</small></label>`;
+ if(role(r,"wake")&&on&&s.wakeAt)h+=`<input class="val" type="time" data-a="wakeset" value="${esc(s.wakeAt)}" aria-label="woke up at">`;
+ if(role(r,"walk")&&on&&s.walkMin)h+=`<label class="val"><input type="number" data-a="walkset" min="0" max="600" value="${+s.walkMin||0}" aria-label="walk minutes"><small>min</small></label>`;
  if(!on&&r.kind==="timed")h+=`<button class="ib fo" data-a="focus" data-k="${K}" aria-label="start the ${r.min} minute timer for ${L}">${ic("play")}</button>`;
  else if(!on&&r.kind!=="count"&&r.kind!=="dogs")h+=`<button class="ib fo" data-a="focus" data-k="${K}" aria-label="focus timer for ${L}">${ic("timer")}</button>`;
  const box=`<i>${CKS}</i>${by?`<b class="byr" aria-hidden="true">${esc(by.slice(0,1).toUpperCase())}</b>`:""}`,cls=`tk${on?" on":""}${on&&s.newK===r.k?" new":""}`;
@@ -283,7 +282,7 @@ const monthV=s=>{const mn=s.mtxt.split(" ")[0],m0=s.date.slice(0,8);return `<div
  <p class="cap">denser hatch = more done</p>`};
 const noteV=s=>`<textarea class="note" data-a="note" maxlength="280" aria-label="one line about ${s.isToday?"today":"the day"}" placeholder="How did ${s.isToday?"today":"the day"} go?">${esc(s.note)}</textarea>`;
 /* ---------------- the day, as a sheet ---------------- */
-const pillsV=s=>{const wk=tOf(s,"wake"),bd=tOf(s,"bed");return wk||bd?`<p class="pills">${wk?`<span class="pill${s.ticks.wake?" on":""}">wake ${esc(wk)}</span>`:""}${bd?`<span class="pill${s.ticks.bed?" on":""}">bed by ${esc(bd)}</span>`:""}</p>`:""};
+const pillsV=s=>{const wk=tOf(s,"wake"),bd=tOf(s,"bed");return wk||bd?`<p class="pills">${wk?`<span class="pill${s.ticks[rowOf(s,"wake").k]?" on":""}">wake ${esc(wk)}</span>`:""}${bd?`<span class="pill${s.ticks[rowOf(s,"bed").k]?" on":""}">bed by ${esc(bd)}</span>`:""}</p>`:""};
 function dayView(s,nw){const p=prog(s),{have,need}=cnt(s),hi=`Good ${s.part}, ${esc(s.name)}`;
  return `<div class="day"><div class="dsheet">
  <div class="zt" aria-hidden="true">${[1,2,3,4,5,6].map(i=>`<span>${i}</span>`).join("")}</div><div class="zs" aria-hidden="true">${[..."ABCDE"].map(i=>`<span>${i}</span>`).join("")}</div>
@@ -344,7 +343,7 @@ function yearView(s){const Y=s.yearOf,HAB=s.HAB,h=s.habit,hi=HAB.findIndex(x=>x[
  <div class="yg"><section aria-label="year heatmap"><div class="heat" role="img" aria-label="${yr}, ${label}; ${n} days tracked">${grid}</div>
   <p class="hleg">${hi<0?`less <i></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> more · outlined = not tracked or still to come`:`<i class="h4"></i> done <i></i> missed · outlined = not due, not tracked or still to come`}</p></section>
  <section aria-label="year stats">${head(hi<0?"the year so far":HN,yr)}<dl class="kv">${hi<0?`<div><dt>days tracked</dt><dd>${n}</dd></div><div><dt>average done</dt><dd>${S.avg}%</dd></div><div><dt>perfect days</dt><dd>${S.perfect}</dd></div><div><dt>best run of 80%+ days</dt><dd>${S.best}</dd></div>`
-  :`<div><dt>done</dt><dd>${S.done} of ${S.due} days</dd></div><div><dt>this year</dt><dd>${S.pct}%</dd></div><div><dt>best streak</dt><dd>${S.best} days</dd></div><div><dt>current streak</dt><dd>${S.cur} days</dd></div>${HAB[hi][2]?`<div><dt>average a day</dt><dd>${S.avgV.toFixed(1)} ${esc(HAB[hi][4]||"")}</dd></div>`:""}`}
+  :`<div><dt>done</dt><dd>${S.done} of ${S.due} days</dd></div><div><dt>this year</dt><dd>${S.pct}%</dd></div><div><dt>best streak</dt><dd>${S.best} days</dd></div><div><dt>current streak</dt><dd>${s.curOf(h)} days</dd></div>${HAB[hi][2]?`<div><dt>average a day</dt><dd>${S.avgV.toFixed(1)} ${esc(HAB[hi][4]||"")}</dd></div>`:""}`}
   <div><dt>average mood</dt><dd>${S.mood?MOODS[S.mood-1]:"–"}</dd></div><div><dt>average energy</dt><dd>${S.energy} of 5</dd></div></dl>
   <p class="cap">The CSV has one line a day: date, done %, each habit (1 done, 0 not), the amounts for counters, lists and timed tasks, mood and energy. Names and notes stay out of it.</p></section></div>`,1)}
 /* ---------------- 6 · edit plan: one line per row, one editor at a time ---------------- */
