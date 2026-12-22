@@ -341,7 +341,7 @@ async function shell() {
 const SUITES = {shell};
 // the view suites live in tests/suite-<style>.mjs: export default async function (T), T holds the helpers below
 const T = {check, newPage, fixture, sleep, J, send, errors, PROFILE, URL0};
-for (const n of ["sheet", "diary"]) SUITES[n] = async () => (await import(`./suite-${n}.mjs`)).default(T);
+for (const n of ["sheet", "diary", "pair2"]) SUITES[n] = async () => (await import(`./suite-${n}.mjs`)).default(T);
 
 /* ---------------- run ---------------- */
 const edge = await launch();
