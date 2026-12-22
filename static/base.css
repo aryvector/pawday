@@ -1,0 +1,12 @@
+/* pawday: fonts and the shell. Each style adds view-<style>.css. Fonts are Latin subsets, see THIRD_PARTY.md. */
+@font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono.woff2) format("woff2");font-weight:100 800;font-style:normal;font-display:swap}
+@font-face{font-family:"Nunito";src:url(fonts/nunito.woff2) format("woff2");font-weight:200 1000;font-style:normal;font-display:swap}
+@font-face{font-family:"Gaegu";src:url(fonts/gaegu-400.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Gaegu";src:url(fonts/gaegu-700.woff2) format("woff2");font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:"Fredoka";src:url(fonts/fredoka.woff2) format("woff2");font-weight:300 700;font-style:normal;font-display:swap}
+
+html,body{margin:0}
+/* the views size themselves with container queries on the app root */
+#app{container-type:inline-size;min-height:100vh;min-height:100dvh}
+/* shown by app.mjs only before a view module has loaded */
+.boot{font:16px/1.5 system-ui,sans-serif;padding:24px;text-align:center}
