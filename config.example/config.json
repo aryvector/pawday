@@ -1,0 +1,48 @@
+{
+  "origin": "http://127.0.0.1:8377",
+  "base": "/plan",
+  "port": 8377,
+  "users": {
+    "alex": {
+      "name": "Alex",
+      "style": "sheet",
+      "accent": "#c6ff00",
+      "features": [],
+      "dayTypes": [
+        {"id": "home", "label": "Home day"},
+        {"id": "office", "label": "Office day"}
+      ],
+      "starterPlan": [
+        {"k": "wake", "t": "7:00", "l": "Wake up", "kind": "tick", "streak": 1},
+        {"k": "walk", "t": "7:15", "l": "Walk the dogs", "kind": "tick", "s": "about 30 min"},
+        {"k": "water", "t": "all day", "l": "Water", "kind": "count", "n": 8, "unit": "glasses"},
+        {"k": "shop", "t": "lunch", "l": "Groceries", "kind": "list", "items": ["milk", "eggs", "bread", "apples"]},
+        {"k": "read", "t": "21:00", "l": "Read", "kind": "timed", "min": 20, "goal": 5},
+        {"k": "bed", "t": "22:30", "l": "Bed", "kind": "tick", "streak": 1}
+      ],
+      "stickers": []
+    },
+    "sam": {
+      "name": "Sam",
+      "style": "diary",
+      "accent": "#ff8fb1",
+      "features": ["log", "stickers"],
+      "dayTypes": [
+        {"id": "home", "label": "Home day"},
+        {"id": "office", "label": "Office day"}
+      ],
+      "starterPlan": [
+        {"k": "wake", "t": "7:30", "l": "Wake up", "kind": "tick", "st": "sun", "streak": 1},
+        {"k": "walk", "t": "7:45", "l": "Walk the dogs", "kind": "tick", "st": "bone", "s": "about 30 min"},
+        {"k": "water", "t": "all day", "l": "Water", "kind": "count", "st": "cloud", "n": 8, "unit": "glasses"},
+        {"k": "shop", "t": "lunch", "l": "Groceries", "kind": "list", "st": "heart", "items": ["milk", "eggs", "bread", "apples"]},
+        {"k": "read", "t": "21:00", "l": "Read", "kind": "timed", "st": "star", "min": 20, "goal": 5},
+        {"k": "bed", "t": "22:30", "l": "Bed", "kind": "tick", "st": "moon", "streak": 1}
+      ],
+      "stickers": []
+    }
+  },
+  "sharedStarter": [
+    {"k": "dogs", "t": "all day", "l": "Dogs out", "kind": "dogs", "n": 4, "s": "morning, lunch, evening, night"}
+  ]
+}
