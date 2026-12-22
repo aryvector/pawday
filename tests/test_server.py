@@ -349,6 +349,11 @@ class Store(ServerCase):
             self.bad({"me": {"rows": {"r3": {"l": "x", "kind": "tick", "at": at}}}})
         r = self.patch({"me": {"rows": {"r3": {"l": "x", "kind": "tick", "t": "6:00", "at": {"2026-12-23": "8:15"}}}}})
         self.assertEqual(r.status, 200)
+        for bad in ("2027-02-30", "soon", 20270104, ""):
+            self.bad({"me": {"rows": {"r4": {"l": "x", "kind": "tick", "start": bad}}}})
+            self.bad({"me": {"rows": {"r4": {"l": "x", "kind": "tick", "end": bad}}}})
+        r = self.patch({"me": {"rows": {"r4": {"l": "x", "kind": "tick", "start": "2027-01-04", "end": "2027-02-01"}}}})
+        self.assertEqual(r.status, 200)
 
     def test_s12_bad_bodies(self):
         """S12: non-JSON, NaN, deep nesting, a non-object and an over-256 KB PATCH are refused."""

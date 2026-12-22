@@ -152,7 +152,8 @@ ROW = {"l": text(40), "t": text(12), "kind": lambda v: v in KINDS, "s": text(60)
        "days": arr(num(0, 6), 7, unique=True), "types": arr(is_key, 10, unique=True), "streak": is_flag,
        "goal": num(0, 7), "items": arr(text(40), 30), "n": num(1, 30), "unit": text(16), "min": num(5, 120),
        "note": text(140), "links": arr(is_url, 5), "st": is_key,
-       "at": lambda d: isinstance(d, dict) and len(d) <= 31 and all(is_date(k) and text(12)(v) for k, v in d.items())}
+       "at": lambda d: isinstance(d, dict) and len(d) <= 31 and all(is_date(k) and text(12)(v) for k, v in d.items()),
+       "start": is_date, "end": is_date}
 row = obj(ROW, ("l", "kind"))
 one = lambda v: is_flag(v) and v == 1  # noqa: E731
 lists = kmap(kmap(obj({"l": text(40), "on": is_flag, "o": num(0, 999)}), 60), 50)
