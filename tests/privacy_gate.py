@@ -8,6 +8,7 @@ A private term is printed only as [private term N], so the output never repeats 
 """
 import os
 import re
+import struct
 import subprocess
 import sys
 
@@ -18,6 +19,19 @@ GENERIC = [
     ("user folder", re.compile(r"\b[a-z]:[\\/]+users[\\/]+(?!you\b)[^\\/\s\"'<>]+", re.I)),
     ("email", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
 ]
+
+
+def readable(data):
+    """A PNG's compressed pixels (IDAT) are not text and match short terms by chance: drop them, keep the other chunks."""
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return data
+    out, pos = [], 8
+    while pos + 8 <= len(data):
+        size, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        if kind != b"IDAT":
+            out.append(data[pos + 4:pos + 8 + size])
+        pos += 12 + size
+    return b"\n".join(out)
 
 
 def allowed_email(addr):
@@ -40,7 +54,7 @@ def main():
     for path in filter(None, files.decode("utf-8").split("\0")):
         try:
             with open(os.path.join(ROOT, path), "rb") as f:
-                text = f.read().decode("utf-8", errors="replace")
+                text = readable(f.read()).decode("utf-8", errors="replace")
         except FileNotFoundError:
             continue
         for no, line in enumerate([path] + text.splitlines()):  # line 0 is the file name itself
