@@ -10,6 +10,7 @@ import hashlib
 import http.client
 import json
 import os
+import select
 import shutil
 import socket
 import subprocess
@@ -48,7 +49,7 @@ class Server:
     """A throwaway copy of the app: <tmp>/app (server.py + fixture static), <tmp>/config, <tmp>/data."""
     ips = 0
 
-    def __init__(self, origin=None, now=None):
+    def __init__(self, origin=None, now=None, base=BASE):
         self.home = tempfile.mkdtemp(prefix="pawday-test-")
         self.app, self.conf, self.data = (os.path.join(self.home, d) for d in ("app", "config", "data"))
         for name, body in STATIC.items():
@@ -64,7 +65,7 @@ class Server:
             conf = json.load(f)
         self.port = free_port()
         self.origin = origin or f"http://127.0.0.1:{self.port}"
-        conf.update(port=self.port, origin=self.origin)
+        conf.update(port=self.port, origin=self.origin, base=base)
         conf["users"]["sam"]["stickers"] = [{"file": "a.png", "c": [50, 40, 1.5]},
                                             {"file": "missing.png", "c": [0, 0, 1]}]
         with open(os.path.join(self.conf, "config.json"), "w", encoding="utf-8") as f:
@@ -361,20 +362,29 @@ class Store(ServerCase):
         self.assertEqual(self.state(), before)
         r = self.patch({"me": {"rows": {"dogs": None}},
                         "shared": {"rows": {"pills": {"l": "Pills", "kind": "tick"}},
-                                   "days": {"2026-12-10": {"ticks": {"pills": "alex"}, "paws": {"dogs": ["alex", "sam"]}}}}})
+                                   "days": {"2026-12-10": {"ticks": {"pills": "alex"}, "paws": {"dogs": {"o1": "alex", "o2": "sam"}}}}}})
         self.assertEqual(r.status, 200, r.body)
         self.assertEqual(r.json(), {"me": before["me"]["rev"] + 1, "shared": before["shared"]["rev"] + 1})
-        self.bad({"shared": {"days": {"2026-12-10": {"paws": {"dogs": ["zed"]}}}}})
+        self.bad({"shared": {"days": {"2026-12-10": {"paws": {"dogs": {"o1": "zed"}}}}}})
+        self.bad({"shared": {"days": {"2026-12-10": {"paws": {"dogs": ["alex"]}}}}})
         self.bad({"shared": {"days": {"2026-12-10": {"mood": 3}}}})
 
-    def test_s14_log_only_for_users_with_the_feature(self):
-        """S14: the finished log and its goals are accepted for a user with feature log, refused (400) for others."""
+    def test_s14_log_accepted_for_every_user(self):
+        """S14: the finished log and its goals are accepted for every user (the feature only shows the screen), and
+        shape-checked; a document keeps working after the feature is taken away."""
         entry = {"title": "A Book", "type": "book", "date": "2026-11-28", "rating": 5, "note": "Loved it."}
         r = self.patch({"me": {"log": {"e1": entry}, "logGoals": {"2026": {"book": 12, "project": 4}}}}, who="sam")
         self.assertEqual(r.status, 200, r.body)
         self.assertEqual(self.state("sam")["me"]["log"]["e1"], entry)
-        self.assertEqual(self.bad({"me": {"log": {"e1": entry}}}).json(), {"error": "bad log"})
-        self.assertEqual(self.bad({"me": {"logGoals": {"2026": {"book": 12}}}}).json(), {"error": "bad logGoals"})
+        self.assertEqual(self.patch({"me": {"log": {"e1": entry}, "logGoals": {"2026": {"book": 12}}}}).status, 200)
+        self.assertEqual(self.bad({"me": {"log": {"e2": {**entry, "type": "film"}}}}).json(), {"error": "bad log"})
+        self.assertEqual(self.bad({"me": {"logGoals": {"1999": {"book": 12}}}}).json(), {"error": "bad logGoals"})
+
+    def test_s47_deep_nesting_is_400(self):
+        """S47: a patch nested far deeper than any field is refused with 400, not a server error."""
+        deep = b'{"me":{"days":{"2026-12-10":' + b'{"a":' * 3000 + b"1" + b"}" * 3000 + b"}}}"
+        self.assertEqual(self.bad(deep).status, 400)
+        self.assertNotIn("RecursionError", self.s.stderr())
 
     def test_s15_log_entry_limits(self):
         """S15: log entries: title 1-80, type book|project, date from 2020, rating 0-5, note <= 200; goals 1-99."""
@@ -732,6 +742,29 @@ class Routes(ServerCase):
             self.assertEqual(self.s.req("GET", path).status, 404, path)
 
 
+class RootMode(unittest.TestCase):
+    def test_s51_an_empty_base_serves_the_whole_origin(self):
+        """S51: base "" (the app on its own subdomain): routes under /, cookie Path=/, link <origin>/#p=, no redirect."""
+        s = Server(base="")
+        try:
+            self.assertEqual(s.req("GET", "/").body, STATIC["index.html"])
+            self.assertEqual(s.req("GET", "/static/app.mjs").status, 200)
+            self.assertEqual(s.req("GET", "/api/me").json(), [])
+            for path in ("/plan", "/plan/", "/plan/api/me", "/static/notes.txt"):
+                self.assertEqual(s.req("GET", path).status, 404, path)
+            link, token = s.link("alex")
+            self.assertEqual(link, f"{s.origin}/#p={token}")
+            r = s.req("POST", "/api/pair/claim", {"token": token, "name": "phone", "kind": "phone"})
+            self.assertEqual(r.status, 200, r.body)
+            self.assertIn("; Path=/;", r.headers["set-cookie"])
+            cookie = r.headers["set-cookie"].split(";")[0]
+            self.assertEqual(s.req("GET", "/api/u/alex/state", cookie=cookie).status, 200)
+            self.assertEqual(s.req("PATCH", "/api/u/alex/state", {"me": {"prefs": {"theme": "light"}}},
+                                   cookie=cookie).status, 200)
+        finally:
+            s.close()
+
+
 class Restore(ServerCase):
     @classmethod
     def setUpClass(cls):
@@ -783,22 +816,36 @@ class Restore(ServerCase):
         self.assertEqual(self.get(), before)
 
     def test_s42_restore_size_limits(self):
-        """S42: a restore over 2 MB is 413; a valid one over the 256 KB patch limit is accepted."""
+        """S42: a restore over 10 MB is 413; a valid one over the 256 KB patch limit is accepted."""
         r = self.s.headers_only("PUT", state_url("sam"), {
             "Origin": self.s.origin, "Content-Type": "application/json", "Cookie": self.sam,
-            "Content-Length": str(2 * 1024 * 1024 + 1)})
+            "Content-Length": str(10 * 1024 * 1024 + 1)})
         self.assertEqual(r.status, 413)
         big = {**self.good(), "days": {(datetime.date(2023, 1, 1) + datetime.timedelta(i)).isoformat():
                                        {"note": "n" * 280} for i in range(1100)}}
         self.assertGreater(len(json.dumps(big)), 256 * 1024)
         self.assertEqual(self.put(big).status, 200)
+        many = {**self.good(), "days": {(datetime.date(1990, 1, 1) + datetime.timedelta(i)).isoformat(): {"mood": 3}
+                                        for i in range(20000)}}
+        self.assertEqual(self.put(many).status, 200, "20000 days fit")
+        many["days"]["1980-01-01"] = {}
+        self.assertEqual(self.put(many).status, 400, "20001 do not")
 
-    def test_s43_restore_log_needs_the_feature(self):
-        """S43: restoring a document with a finished log is refused for a user without the log feature."""
-        r = self.put(self.good(), who="alex")
+    def test_s43_restore_with_a_log_for_every_user(self):
+        """S43: a restore with a finished log is accepted for a user without the feature too; a bad entry is refused."""
+        self.assertEqual(self.put(self.good(), who="alex").status, 200)
+        bad = {**self.good(), "log": {"e1": {"title": "", "type": "book", "date": "2026-01-02"}}}
+        r = self.put(bad, who="alex")
         self.assertEqual((r.status, r.json()), (400, {"error": "bad log"}))
-        g = {k: v for k, v in self.good().items() if k not in ("log", "logGoals")}
-        self.assertEqual(self.put(g, who="alex").status, 200)
+
+    def test_s48_refused_requests_are_answered_before_the_body(self):
+        """S48: a request without a valid cookie or origin is refused at once, without waiting for its body."""
+        h = {"Origin": self.s.origin, "Content-Type": "application/json", "Content-Length": str(1024 * 1024)}
+        t = time.monotonic()
+        self.assertEqual(self.s.headers_only("PUT", state_url("sam"), {**h, "Cookie": "day-sam=" + "A" * 43}).status, 401)
+        self.assertEqual(self.s.headers_only("PUT", state_url("sam"), {**h, "Cookie": self.sam, "Origin": "null"}).status,
+                         403)
+        self.assertLess(time.monotonic() - t, 3)
 
     def test_s44_chunked_and_bad_length(self):
         """S44: chunked bodies get 411 and a non-numeric Content-Length gets 400."""
@@ -809,14 +856,56 @@ class Restore(ServerCase):
 
 class RateLimits(ServerCase):
     def test_s45_pairing_rate_limits(self):
-        """S45: peek/claim allow 10 tries per IP per 15 minutes and 60 per hour overall, then 429."""
+        """S45: peek/claim allow 10 tries per IP per 15 minutes, then 429; there is no overall limit to exhaust."""
         codes = [self.s.peek("A" * 43, ip="198.51.100.7").status for _ in range(11)]
         self.assertEqual(codes, [404] * 10 + [429])
         self.assertEqual(self.s.claim("A" * 43, ip="198.51.100.7").status, 429, "claim shares the counter")
         self.assertEqual(self.s.peek("A" * 43, ip="198.51.100.8").status, 404, "other IPs still work")
-        for i in range(49):  # 10 + 1 + 49 = 60 counted tries
+        for i in range(70):
             self.assertEqual(self.s.peek("A" * 43, ip=f"203.0.113.{i + 1}").status, 404)
-        self.assertEqual(self.s.peek("A" * 43, ip="203.0.113.200").status, 429)
+
+
+class SlowClients(ServerCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ["DAY_BODY_SECONDS"] = "1"
+        try:
+            super().setUpClass()
+        finally:
+            del os.environ["DAY_BODY_SECONDS"]
+        cls.alex = cls.s.pair("alex")
+
+    def test_s49_a_body_must_arrive_within_the_deadline(self):
+        """S49: a body that trickles in is cut off after the total deadline (408), though each read is quick."""
+        with socket.create_connection(("127.0.0.1", self.s.port), timeout=10) as raw:
+            raw.sendall((f"PATCH {state_url('alex')} HTTP/1.1\r\nHost: x\r\nOrigin: {self.s.origin}\r\n"
+                         f"Content-Type: application/json\r\nCookie: {self.alex}\r\nContent-Length: 100\r\n\r\n").encode())
+            t = time.monotonic()
+            for _ in range(10):  # one byte every 0.3 s until the server answers
+                if select.select([raw], [], [], 0.3)[0]:
+                    break
+                raw.sendall(b" ")
+            answer = raw.recv(4096)
+        self.assertIn(b" 408 ", answer)
+        self.assertLess(time.monotonic() - t, 4)
+
+    def test_s50_connections_past_the_cap_are_closed(self):
+        """S50: with 32 connections open, a 33rd is closed at once; once they go, requests work again."""
+        idle = [socket.create_connection(("127.0.0.1", self.s.port), timeout=5) for _ in range(32)]
+        try:
+            time.sleep(0.3)
+            with socket.create_connection(("127.0.0.1", self.s.port), timeout=5) as extra:
+                try:
+                    extra.sendall(f"GET {BASE}/api/me HTTP/1.0\r\n\r\n".encode())
+                    got = extra.recv(4096)
+                except OSError:
+                    got = b""
+            self.assertEqual(got, b"")
+        finally:
+            for c in idle:
+                c.close()
+        time.sleep(0.5)
+        self.assertEqual(self.s.req("GET", BASE + "/api/me").status, 200)
 
 
 class Logging(ServerCase):

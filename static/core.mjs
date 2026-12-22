@@ -7,7 +7,7 @@
 //   day     {type, ticks:{k:1}, cnt:{k:n}, lst:{k:{itemId:{l,on,o}}}, skip:{k:1}, moved:{k:date}, extra:{k:row+{from?:date}},
 //            mood 0-5, energy 0-5, note, wakeAt "HH:MM", walkMin, sum:[have,need]}
 //   entry   {title, type: book|project, date, rating 0-5, note}
-//   shared  {v, rev, rows:{k:row}, days:{date:{ticks:{k:userId}, cnt:{k:n}, lst:{k:{itemId:{l,on,o}}}, paws:{k:[userId]}}}}
+//   shared  {v, rev, rows:{k:row}, days:{date:{ticks:{k:userId}, cnt:{k:n}, lst:{k:{itemId:{l,on,o}}}, paws:{k:{outingId:userId}}}}}
 //   A shared row's day state lives in shared.days; a personal row's in me.days. A personal `dogs` row keeps its outings in cnt.
 //
 // PROFILE (GET api/me) {id, name, style: sheet|diary, accent, features:["log","stickers"], dayTypes:[{id,label}] (empty: built-in
@@ -16,14 +16,15 @@
 // VIEW STATE `s` = buildView(me, shared, profile, date, now); viewOf(st, now) adds the UI state on top.
 // Sample constants and helpers become fields of the same shape (view edit: `weekP(s)` -> `s.weekP`, `TDN(s)` -> `s.dom`).
 //   me, name, other:{id,name}|null, people, style, theme ("dark"|"light"), flen, blen, hasLog, today, isToday, part (morning|afternoon|evening)
-//   date, wd (0=Mon), wkend 0|1, dom (day of month), dateTxt ("Thursday 10 December"), type, kinds:[[value,label]]
+//   date, wd (0=Mon), wkend 0|1, dom (day of month), dateTxt ("Thursday 10 December"), type, kinds:[[value,label]],
+//   types:[[value,label]] (every kind a row can be limited to, typesOf)
 //   plan:[row+{k, shared?:1, now?:1}]   the whole plan in order, own and shared rows (edit plan lists it; rows(s) filters it)
 //   extra:[row+{k, from?:"Tue 9", fromDate?, today?:1}]
 //   ticks:{k:1}, by:{k:otherUserId}, cnt:{k:n}, lst:{k:[{id,l,on,o}]}, paws:{k:n}, pawBy:{k:[userId]}, skip:{k:1},
 //   moved:{k:"Fri 11"} (label), movedTo:{k:date}, mood, energy, note, wakeAt "HH:MM"|"", walkMin
 //   yd (open rows yesterday), ydRows:[{k,l}], ydDate, ydLbl
 //   streakL:[[l,days]], goalL:[[l,done,goal]]          (sample streakL(s), goalL(s))
-//   weekP:[{d,n,iso,cur,past,p,up,walk,note,mood,energy}] Mon..Sun   (sample weekP(s))
+//   weekP:[{d,n,iso,cur,past,p,up,walk,note,mood,energy}] Mon..Sun   (sample weekP(s)), moodAvg (0 none), energyAvg ("3.5"|"–")
 //   mdays:[pct per day of month], mlead (weekday of the 1st), mtxt ("December 2026")   (sample mdays(s))
 //   WAKE:[14 x minutes|null ending at date], WAVG "h:mm"|"–", wakeGoal minutes|null, walkWeek (minutes)
 //   HAB:[[k, l, csvColumn?, full?, unit?]], yearOf:[{iso,m,d,hb:{k:1|0},v:{k:n},pct,mood,energy,td}], year
@@ -75,11 +76,21 @@ const msOf=iso=>Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10));
 export const addDays=(iso,n)=>new Date(msOf(iso)+n*864e5).toISOString().slice(0,10);
 export const weekday=iso=>(new Date(msOf(iso)).getUTCDay()+6)%7;
 export const isDate=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&addDays(v,0)===v;
-const lbl=iso=>DAYN[weekday(iso)]+" "+(+iso.slice(8));
+export const lbl=iso=>DAYN[weekday(iso)]+" "+(+iso.slice(8));
 const clock=t=>{const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())};
 const mins=v=>{const m=/^(\d{1,2}):(\d{2})/.exec(v||"");return m?+m[1]*60+ +m[2]:null};
 export const dayLbl=(s,i)=>lbl(addDays(s.date,i));
 export const dayIso=(s,i)=>addDays(s.date,i);
+export const dayName=s=>s.isToday?"today":lbl(s.date); // the day on screen, for "add for today" / "add for Tue 9"
+
+/* ---------------- text and number helpers both views use ---------------- */
+export const round1=n=>(Math.round(n*10)/10).toString();
+export const mmss=v=>Math.floor(v/60)+":"+String(v%60).padStart(2,"0");
+export const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],MH=["M","T","W","T","F","S","S"];
+export const mIso=(s,n)=>new Date(Date.UTC(+s.date.slice(0,4),+s.date.slice(5,7)-1+n,1)).toISOString().slice(0,10); // the 1st of the month n months away
+export const timerLen=(s,t)=>t&&t.len||s.flen; // a timed row brings its own length
+export const daysTxt=d=>{const j=(d||ALL).join("");return j==="0123456"?"every day":j==="01234"?"Mon–Fri":j==="56"?"weekends":(d||ALL).map(x=>DAYN[x].slice(0,2)).join(" ")};
+export const lvl=p=>p<=0?0:p<40?1:p<70?2:p<100?3:4; // heatmap shade of a done %
 
 /* ---------------- small helpers ---------------- */
 const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -91,11 +102,17 @@ const map=(o,f)=>o[f]||(o[f]={});
 export const newKey=()=>"r"+[...crypto.getRandomValues(new Uint8Array(7))].map(x=>"abcdefghijklmnopqrstuvwxyz0123456789"[x%36]).join("");
 export const hasLog=p=>{const f=p&&p.features;return Array.isArray(f)?f.includes("log"):!!(f&&f.log)};
 const kindsOf=(p,wd)=>{const t=p&&p.dayTypes;return t&&t.length?t.map(x=>[x.id,x.label]):KINDS0[wd>4?"we":"wd"]};
-const typeVals=p=>[...kindsOf(p,0),...kindsOf(p,5)].map(x=>x[0]);
+// every kind of day a row can be limited to: the profile's own, or the built-in weekday and weekend kinds, each id once
+export const typesOf=p=>{const L=[...kindsOf(p,0),...kindsOf(p,5)];return L.filter((x,i)=>L.findIndex(y=>y[0]===x[0])===i)};
 const otherOf=p=>{const o=Object.entries((p&&p.people)||{}).find(([id])=>id!==p.id);return o?{id:o[0],name:o[1]}:null};
 const EXTRA=30,ROWS_ME=100,ROWS_SHARED=50; // server caps
-// a moved or carried copy gets its own key on the new day, so it never clashes with the plan row that is due there too
-const mvKey=(from,k)=>("m"+from.slice(5,7)+from.slice(8)+"-"+k).slice(0,24);
+// a moved or carried copy gets its own key on the new day, so it never clashes with the plan row that is due there too;
+// a key too long for that gets a short hash of the whole key instead (deterministic, so unmove finds the copy again)
+const h36=k=>{let h=2166136261;for(let i=0;i<k.length;i++)h=Math.imul(h^k.charCodeAt(i),16777619)>>>0;return h.toString(36)};
+const mvKey=(from,k)=>{const x="m"+from.slice(5,7)+from.slice(8)+"-";return (x+k).length<=24?x+k:x+h36(k)};
+// the special rows (wake, walk, bed) keep their part of the key when shared (walk-ab12) or moved (m1210-walk)
+export const role=(r,n)=>("-"+r.k+"-").includes("-"+n+"-");
+export const rowOf=(s,n)=>s.plan.find(r=>role(r,n)),tOf=(s,n)=>(rowOf(s,n)||{}).t||"";
 const bare=r=>{const {k,shared,now,from,fromDate,today,...f}=r;return f};
 
 /* ---------------- one day as the views see it ---------------- */
@@ -117,18 +134,19 @@ export function dayOf(me,shared,profile,date,plan=planOf(me,shared)){
  for(const [k,v] of Object.entries(s.movedTo))s.moved[k]=lbl(v);
  for(const r of [...plan,...s.extra]){const k=r.k;
   if(r.shared){const t=(sd.ticks||{})[k];if(t){s.ticks[k]=1;if(t!==uid)s.by[k]=t}if((sd.cnt||{})[k]!=null)s.cnt[k]=sd.cnt[k]}
-  if(r.kind==="dogs"){const p=r.shared?((sd.paws||{})[k]||[]).slice(0,4):Array(clamp(s.cnt[k]||0,0,4)).fill(uid);s.paws[k]=p.length;s.pawBy[k]=p}
+  if(r.kind==="dogs"){const o=(sd.paws||{})[k]||{},p=r.shared?Object.keys(o).sort().map(i=>o[i]).slice(0,4):Array(clamp(s.cnt[k]||0,0,4)).fill(uid);s.paws[k]=p.length;s.pawBy[k]=p}
   if(r.kind==="list"){const m=(r.shared&&(sd.lst||{})[k])||(md.lst||{})[k];if(m)s.lst[k]=itemsOf(m)}}
  return s}
-// shortcut: progress older than 7 days is the frozen `sum` the client wrote; recent days are counted live with today's plan
+// progress older than 7 days is the `sum` the client wrote (on every change of that day, and for the last 7 days on every
+// action); recent days are counted live with today's plan
 const dayPct=(s,today)=>s.sum&&s.date<addDays(today,-7)?(s.sum[1]?Math.round(100*s.sum[0]/s.sum[1]):0):prog(s);
 const amount=(s,r)=>r.kind==="count"?s.cnt[r.k]||0:r.kind==="list"?LI(s,r).filter(x=>x.on).length:r.kind==="timed"?(isDone(s,r)?r.min:0):isDone(s,r)?1:0;
 
 /* ---------------- streaks and weekly goals ---------------- */
 // days in a row up to `date`; a skipped, moved or unscheduled day neither counts nor breaks it, an open `date` does not break it
 // shortcut: a moved copy ticked on its new day does not count for the row it came from, until copies carry their source key
-export function streakOf(get,r,date,first){let n=0;
- for(let d=date;d>=first;d=addDays(d,-1)){const s=get(d);if(!onDay(s,r)||away(s,r))continue;if(isDone(s,r))n++;else if(d!==date)break}
+export function streakOf(get,r,date,first){let n=0,gap=0;
+ for(let d=date;d>=first;d=addDays(d,-1)){const s=get(d);if(!onDay(s,r)||away(s,r)){if(++gap>366)break;continue}gap=0;if(isDone(s,r))n++;else if(d!==date)break}
  return n}
 // times done in the Monday-to-Sunday week holding `date`
 export function weekDone(get,r,date){const mon=addDays(date,-weekday(date));let n=0;
@@ -137,9 +155,9 @@ export function weekDone(get,r,date){const mon=addDays(date,-weekday(date));let 
 
 /* ---------------- the view ---------------- */
 export function buildView(me,shared,profile,date,now){shared=shared||{};
- const today=isoOf(now),plan=planOf(me,shared),cache=new Map(),get=d=>{if(!cache.has(d))cache.set(d,dayOf(me,shared,profile,d,plan));return cache.get(d)};
+ const today=isoOf(now),plan=planOf(me,shared),wk=plan.find(r=>role(r,"walk")),cache=new Map(),get=d=>{if(!cache.has(d))cache.set(d,dayOf(me,shared,profile,d,plan));return cache.get(d)};
  const s=get(date),days=Object.keys(me.days||{}).filter(isDate).sort(),first=days[0]&&days[0]<date?days[0]:date,prefs=me.prefs||{},hour=new Date(now).getHours();
- Object.assign(s,{me:profile.id,name:profile.name,other:otherOf(profile),people:profile.people||{},style:profile.style,hasLog:hasLog(profile),
+ Object.assign(s,{me:profile.id,name:profile.name,types:typesOf(profile),other:otherOf(profile),people:profile.people||{},style:profile.style,hasLog:hasLog(profile),
   theme:prefs.theme||(profile.style==="diary"?"light":"dark"),flen:prefs.flen||25,blen:prefs.blen||5,
   today,isToday:date===today,part:hour<12?"morning":hour<18?"afternoon":"evening",dateTxt:`${FULLD[s.wd]} ${s.dom} ${FULLM[+date.slice(5,7)-1]}`});
  if(s.isToday){const m=new Date(now).getHours()*60+new Date(now).getMinutes();
@@ -153,14 +171,16 @@ export function buildView(me,shared,profile,date,now){shared=shared||{};
  s.goalL=plan.filter(r=>r.goal&&counted(r)).map(r=>[r.l,Math.min(r.goal,weekDone(get,r,date)),r.goal]);
  const mon=addDays(date,-s.wd);
  s.weekP=DAYN.map((d,i)=>{const iso=addDays(mon,i),x=get(iso),cur=iso===date,past=!cur&&iso<=today,w=mins(x.wakeAt);
-  return {d,n:x.dom,iso,cur,past,p:cur||past?dayPct(x,today):0,up:w==null?"–":hhmm(w),walk:x.ticks.walk?x.walkMin:0,note:x.note,mood:x.mood,energy:x.energy}});
+  return {d,n:x.dom,iso,cur,past,p:cur||past?dayPct(x,today):0,up:w==null?"–":hhmm(w),walk:wk&&x.ticks[wk.k]?x.walkMin:0,note:x.note,mood:x.mood,energy:x.energy}});
  s.walkWeek=s.weekP.reduce((a,w)=>a+w.walk,0);
+ const wm=s.weekP.filter(w=>w.mood),we=s.weekP.filter(w=>w.energy);
+ s.moodAvg=wm.length?Math.round(wm.reduce((a,w)=>a+w.mood,0)/wm.length):0;s.energyAvg=we.length?(we.reduce((a,w)=>a+w.energy,0)/we.length).toFixed(1):"–";
  const y=+date.slice(0,4),m=+date.slice(5,7),dim=new Date(Date.UTC(y,m,0)).getUTCDate(),m0=date.slice(0,8);
  s.mdays=[...Array(dim)].map((_,i)=>{const iso=m0+pad(i+1);return iso<=today||iso===date?dayPct(get(iso),today):0});
  Object.assign(s,{mlead:weekday(m0+"01"),mtxt:`${FULLM[m-1]} ${y}`});
  s.WAKE=[...Array(14)].map((_,i)=>mins(get(addDays(date,i-13)).wakeAt));
  const wg=s.WAKE.filter(v=>v!=null);s.WAVG=wg.length?hhmm(Math.round(wg.reduce((a,b)=>a+b,0)/wg.length)):"–";
- s.wakeGoal=mins((plan.find(r=>r.k==="wake")||{}).t);
+ s.wakeGoal=mins((plan.find(r=>role(r,"wake"))||{}).t);
  s.HAB=plan.filter(counted).map(r=>[r.k,r.l,...(r.kind==="count"?[r.k+"_count",r.n,r.unit]:r.kind==="list"?[r.k+"_items_done",(r.items||[]).length,"items"]:r.kind==="timed"?[r.k+"_min",r.min,"min"]:[])]);
  s.year=y;s.yearOf=[];
  const end=today<y+"-12-31"?today:y+"-12-31";
@@ -168,6 +188,8 @@ export function buildView(me,shared,profile,date,now){shared=shared||{};
  for(let d=y0>y+"-01-01"?y0:y+"-01-01";d<=end;d=addDays(d,1)){const x=get(d),hb={},v={};
   for(const r of plan){if(!counted(r))continue;if(onDay(x,r)&&!away(x,r))hb[r.k]=isDone(x,r)?1:0;v[r.k]=amount(x,r)}
   s.yearOf.push({iso:d,m:+d.slice(5,7)-1,d:x.dom,hb,v,pct:dayPct(x,today),mood:x.mood,energy:x.energy,td:d===today?1:0})}
+ // a habit's current streak in the year view: the day view's count, so it carries over 1 January
+ s.curOf=h=>{const r=plan.find(x=>x.k===h);return r?streakOf(get,r,end,days[0]||end):0};
  if(s.hasLog){s.log=Object.entries(me.log||{}).map(([id,e])=>({id,t:e.title,k:e.type,d:e.date,r:e.rating||0,n:e.note||""}));
   Object.assign(s,{goals:me.logGoals||{},lymin:LYMIN,lymax:+today.slice(0,4)+1})}
  return s}
@@ -231,7 +253,7 @@ export function sanitiseBackup(o,profile){
  if(!isObj(o.rows)||!isObj(o.days))return "That backup is damaged: it has no plan or no days.";
  const rk=Object.keys(o.rows).filter(k=>okKey(k)&&isObj(o.rows[k])),dk=Object.keys(o.days).filter(d=>isDate(d)&&isObj(o.days[d]));
  if(rk.length>ROWS_ME)return "That backup has more than 100 rows.";
- if(dk.length>4000)return "That backup has more than 4000 days.";
+ if(dk.length>20000)return "That backup has more than 20000 days.";
  const rows={},days={},p=isObj(o.prefs)?o.prefs:{},prefs={};
  for(const k of rk)rows[k]=cleanRow(o.rows[k]);
  for(const d of dk)days[d]=cleanDay(o.days[d]);
@@ -251,26 +273,46 @@ const remaining=(t,now)=>t.run?Math.max(0,Math.ceil((t.end-now)/1000)):t.left;
 export const viewOf=(st,now)=>({...buildView(st.me,st.shared,st.profile,st.date,now),...st.ui,timer:st.ui.timer&&{...st.ui.timer,left:remaining(st.ui.timer,now)}});
 const logView=me=>({log:Object.values(me.log||{}).map(e=>({k:e.type,d:e.date})),goals:me.logGoals||{}});
 
+// the undo patch for the documents as they are now: where the action created a map that has gained keys since (a later
+// action, the other person), it deletes only the keys the action wrote, not the whole map
+const covered=(c,f)=>Object.keys(c).every(j=>Object.hasOwn(f,j)&&(!isObj(c[j])||!isObj(f[j])||covered(c[j],f[j])));
+function narrow(inv,fwd,cur){const o={};
+ for(const [k,v] of Object.entries(inv)){const f=isObj(fwd)?fwd[k]:undefined,c=isObj(cur)?cur[k]:undefined;
+  o[k]=v===null&&isObj(f)&&isObj(c)&&!covered(c,f)?narrow(Object.fromEntries(Object.keys(f).map(j=>[j,null])),f,c):isObj(v)&&isObj(f)?narrow(v,f,c):v}
+ return o}
+// each changed day of any age carries its own [have, need]; the last 7 days are refreshed on every action, so a day leaves
+// the live window with the right numbers (a tick the other person made since counts too)
+function sums(me,sh,P,today,touched){for(let i=0;i<=7;i++)touched.add(addDays(today,-i));
+ for(const d of touched)if((me.days||{})[d]){const c=cnt(dayOf(me,sh,P,d));me.days[d].sum=[c.have,c.need]}}
+
 export function act(st,a){
- if(a.a==="undo"){const u=st.ui.undo;if(!u)return st;return {...st,me:applyPatch(st.me,u.me),shared:applyPatch(st.shared,u.shared),ui:{...st.ui,undo:null,toast:null}}}
+ if(a.a==="undo"){const u=st.ui.undo;if(!u)return st;
+  const me=structuredClone(applyPatch(st.me,narrow(u.me,u.fme,st.me))),sh=structuredClone(applyPatch(st.shared,narrow(u.shared,u.fsh,st.shared||{})));
+  sums(me,sh,st.profile,st.today,new Set([...Object.keys(u.me.days||{}),...Object.keys(u.shared.days||{})]));
+  return {...st,me,shared:sh,ui:{...st.ui,undo:null,toast:null}}}
  const me=structuredClone(st.me),sh=structuredClone(st.shared||{}),ui=structuredClone(st.ui),P=st.profile,uid=P.id,date=st.date,today=st.today,now=a.now??Date.now(),k=a.k;
  const plan=planOf(me,sh),s=dayOf(me,sh,P,date,plan),R=key=>[...s.plan,...s.extra].find(r=>r.k===key),def=key=>(me.rows||{})[key]||(sh.rows||{})[key];
  const touched=new Set(),MD=(d=date)=>{touched.add(d);return map(map(me,"days"),d)},SD=(d=date)=>{touched.add(d);return map(map(sh,"days"),d)},T=(r,d)=>r.shared?SD(d):MD(d);
- let undo=0;const say=(m,u)=>{ui.toast={m,undo:!!u};if(u)undo=1};
+ let undo=0;const say=(m,u)=>{ui.toast={m,undo:!!u};if(u)undo=1},dn=date===today?"today":lbl(date);
  const pf=()=>me.prefs||{},flen=t=>t&&t.len||pf().flen||25,blen=()=>pf().blen||5,tm=ui.timer;
  const run=(t,on)=>{t.run=on;if(on)t.end=now+t.left*1000;else delete t.end};
+ // the timer ticks the day it was started on, whatever day is on screen now
+ const tday=()=>{const d=isDate(tm.d)?tm.d:date,x=d===date?s:dayOf(me,sh,P,d,plan);return {d,x,q:[...plan,...x.extra].find(r=>r.k===tm.k)}};
  // list items: the day's own copy, made from the usual items the first time something changes. `on` is stored only when
  // set, so two devices making the copy at once never write each other's items back to open
  const mat=(d,x,r)=>{const L=map(T(r,d),"lst");if(!L[r.k])L[r.k]=Object.fromEntries(LI(x,r).map((it,j)=>[it.id,{l:it.l,o:j,...(it.on?{on:1}:{})}]));return L[r.k]};
  const unset=(d,f,key)=>{touched.add(d);for(const t of [(me.days||{})[d],(sh.days||{})[d]])if(t&&t[f])delete t[f][key]};
  const tickOn=(d,r)=>map(T(r,d),"ticks")[r.k]=r.shared?uid:1;
  const syncList=(d,x,r)=>{const L=Object.values(mat(d,x,r)),on=L.length>0&&L.every(i=>i.on);if(on)tickOn(d,r);else unset(d,"ticks",r.k);return on};
- const setPaws=(d,r,n)=>{if(!r.shared){map(MD(d),"cnt")[r.k]=n;return}const p=map(SD(d),"paws"),was=p[r.k]||[];p[r.k]=n>was.length?[...was,...Array(n-was.length).fill(uid)]:was.slice(0,n)};
+ // shared outings are a map {outingId: userId}, so two people tapping at once both keep their outing. An id is a running
+ // number after the highest one there (device clocks differ) plus a random part, so the order holds and ids never clash
+ const setPaws=(d,r,n)=>{if(!r.shared){map(MD(d),"cnt")[r.k]=n;return}const m=map(map(SD(d),"paws"),r.k),ids=Object.keys(m).sort(),top=parseInt((ids[ids.length-1]||"").slice(1,3),10)||0;
+  for(let i=ids.length;i<n;i++)m["o"+String(top+1+i-ids.length).padStart(2,"0")+newKey().slice(1,5)]=uid;for(const id of ids.slice(n))delete m[id]};
  const lastWalk=d=>{const ds=me.days||{},w=Object.keys(ds).filter(x=>x<d&&ds[x].walkMin).sort().pop();return w?ds[w].walkMin:30};
  const setOn=(d,x,r)=>{if(r.kind==="count"){map(T(r,d),"cnt")[r.k]=Math.max(r.n,x.cnt[r.k]||0);return}if(r.kind==="dogs"){setPaws(d,r,4);return}
   if(r.kind==="list")for(const i of Object.values(mat(d,x,r)))i.on=1;
-  tickOn(d,r);if(r.k==="wake"&&d===today&&!MD(d).wakeAt)MD(d).wakeAt=clock(now);if(r.k==="walk"&&!MD(d).walkMin)MD(d).walkMin=lastWalk(d)};
- const setOff=(d,x,r)=>{unset(d,"ticks",r.k);if(r.kind==="list")for(const i of Object.values(mat(d,x,r)))delete i.on;if(r.k==="wake")delete MD(d).wakeAt;if(r.k==="walk")delete MD(d).walkMin};
+  tickOn(d,r);if(role(r,"wake")&&d===today&&!MD(d).wakeAt)MD(d).wakeAt=clock(now);if(role(r,"walk")&&!MD(d).walkMin)MD(d).walkMin=lastWalk(d)};
+ const setOff=(d,x,r)=>{unset(d,"ticks",r.k);if(r.kind==="list")for(const i of Object.values(mat(d,x,r)))delete i.on;if(role(r,"wake"))delete MD(d).wakeAt;if(role(r,"walk"))delete MD(d).walkMin};
  const room=(d,n)=>Object.keys(((me.days||{})[d]||{}).extra||{}).length+n<=EXTRA;
  const move=(from,to,r)=>{map(MD(from),"moved")[r.k]=to;map(MD(to),"extra")[mvKey(from,r.k)]={...bare(r),from}};
  const yd=addDays(date,-1),yx=()=>(me.days||{})[yd]?dayOf(me,sh,P,yd,plan):null,ydOpen=x=>x?rows(x).filter(r=>counted(r)&&!away(x,r)&&!isDone(x,r)&&(!k||r.k===k)):[];
@@ -279,7 +321,7 @@ export function act(st,a){
  switch(a.a){
  // the day
  case "tick":{if(!r||r.kind==="info"||r.kind==="count"||r.kind==="dogs")return st;const isL=r.kind==="list",IL=isL?LI(s,r):null;
-  if(s.ticks[k]){setOff(date,s,r);say(isL?`unticked ${r.l} and its items`:"unticked",1)}
+  if(s.ticks[k]){setOff(date,s,r);say(isL?`unticked ${r.l} and its items`:`unticked ${r.l}`,1)}
   else{setOn(date,s,r);ui.newK=k;if(isL&&IL.some(x=>!x.on))say(`ticked ${r.l} and all ${IL.length} items`,1)}break}
  case "item":{if(!r||r.kind!=="list")return st;const m=mat(date,s,r);if(!m[a.i])return st;if(m[a.i].on)delete m[a.i].on;else m[a.i].on=1;const was=!!s.ticks[k],on=syncList(date,s,r);
   if(!was&&on){ui.newK=k;say(`all ${Object.keys(m).length} items done · ${r.l} ticked`,1)}else if(was&&!on)say(`${r.l} unticked`,1);break}
@@ -291,20 +333,22 @@ export function act(st,a){
   if(c<r.n&&nc>=r.n){ui.newK=k;say(`${nc} of ${r.n} ${r.unit} · ${r.l} ticked`,1)}break}
  case "paw":{const i=+a.i+1;if(!r||r.kind!=="dogs"||!(i>=1&&i<=4))return st;const was=s.paws[k]||0,n=was===i?i-1:i;setPaws(date,r,n);if(n<was)say("dog outing unticked",1);break}
  case "moveto":{if(!r||!isDate(a.v)||a.v<=date)return st;if(!room(a.v,1)){say(`${lbl(a.v)} is full: ${EXTRA} extra rows at most`);break}move(date,a.v,r);ui.menu=null;ui.pickDay=0;say(`${r.l} moved to ${lbl(a.v)} · it shows there “from ${DAYN[s.wd]}”`,1);break}
- case "unmove":{const to=s.movedTo[k];if(!to)return st;unset(date,"moved",k);const key=mvKey(date,k),t=(me.days||{})[to];
-  if(t)for(const f of ["extra","ticks","cnt","lst","skip","moved"])if(t[f])delete t[f][key];touched.add(to);break}
- case "skip":if(!r)return st;map(MD(),"skip")[k]=1;ui.menu=null;say("skipped for today",1);break;
+ case "unmove":{let to=s.movedTo[k],from=date,key=k;if(!to)return st;unset(date,"moved",k);
+  // a copy that was moved on again goes too, so the row never shows twice
+  while(to){const ck=mvKey(from,key),t=(me.days||{})[to];touched.add(to);if(!t)break;const nx=(t.moved||{})[ck];
+   for(const f of ["extra","ticks","cnt","lst","skip","moved"])if(t[f])delete t[f][ck];from=to;key=ck;to=nx}break}
+ case "skip":if(!r)return st;map(MD(),"skip")[k]=1;ui.menu=null;say(`skipped for ${dn}`,1);break;
  case "unskip":if(!s.skip[k])return st;unset(date,"skip",k);break;
  case "type":if(!s.kinds.some(x=>x[0]===k))return st;MD().type=k;break;
  case "mood":case "energy":{const n=+k;if(!(n>=1&&n<=5))return st;if(s[a.a]===n)delete MD()[a.a];else MD()[a.a]=n;break}
  case "note":{const v=str(a.v,280);if(v)MD().note=v;else delete MD().note;break}
  case "wakeset":if(typeof a.v!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(a.v))return st;MD().wakeAt=a.v;break;
  case "walkset":if(!Number.isInteger(a.v)||a.v<0||a.v>600)return st;MD().walkMin=a.v;break;
- case "addrow":{const l=str(a.l,40).trim();if(!l)return st;if(!room(date,1)){say(`today is full: ${EXTRA} extra rows at most`);break}map(MD(),"extra")[newKey()]={l,t:str(a.t,12).trim(),kind:"tick",...(okKey(a.st)?{st:a.st}:{})};
-  ui.addOpen=0;ui.addDraft="";say("added for today",1);break}
+ case "addrow":{const l=str(a.l,40).trim();if(!l)return st;if(!room(date,1)){say(`${dn} is full: ${EXTRA} extra rows at most`);break}map(MD(),"extra")[newKey()]={l,t:str(a.t,12).trim(),kind:"tick",...(okKey(a.st)?{st:a.st}:{})};
+  ui.addOpen=0;ui.addDraft="";say(`added for ${dn}`,1);break}
  case "ydo":{const x=yx(),open=ydOpen(x);if(!open.length)return st;open.forEach(q=>setOn(yd,x,q));ui.ydOpen=0;say(k?`${open[0].l} done on ${lbl(yd)}`:"yesterday is filled in",1);break}
- case "ydc":{const x=yx(),open=ydOpen(x);if(!open.length)return st;if(!room(date,open.length)){say(`today is full: ${EXTRA} extra rows at most`);break}open.forEach(q=>move(yd,date,q));ui.ydOpen=0;say(k?`${open[0].l} carried to today`:`${open.length} carried to today`,1);break}
- case "theme":case "look":{const cur=pf().theme||(P.style==="diary"?"light":"dark"),v=["dark","light"].includes(a.v)?a.v:cur==="dark"?"light":"dark";if(v===cur)return st;map(me,"prefs").theme=v;break}
+ case "ydc":{const x=yx(),open=ydOpen(x);if(!open.length)return st;if(!room(date,open.length)){say(`${dn} is full: ${EXTRA} extra rows at most`);break}open.forEach(q=>move(yd,date,q));ui.ydOpen=0;say(k?`${open[0].l} carried to ${dn}`:`${open.length} carried to ${dn}`,1);break}
+ case "theme":{const cur=pf().theme||(P.style==="diary"?"light":"dark"),v=["dark","light"].includes(a.v)?a.v:cur==="dark"?"light":"dark";if(v===cur)return st;map(me,"prefs").theme=v;break}
  // ui only
  case "lexp":ui.exp[k]=!ui.exp[k];break;
  case "menu":ui.menu=ui.menu===k?null:k;ui.pickDay=0;break;
@@ -323,7 +367,7 @@ export function act(st,a){
  case "restore":ui.restore=a.data;break;
  case "rstx":ui.restore=null;break;
  // focus timer: runs from an end time on this device, never synced
- case "focus":{if(!r)return st;const t=r.kind==="timed";ui.timer={k,l:r.l,phase:"focus",left:(t?r.min:flen())*60,...(t?{len:r.min,auto:1}:{})};run(ui.timer,true);break}
+ case "focus":{if(!r)return st;const t=r.kind==="timed";ui.timer={k,d:date,l:r.l,phase:"focus",left:(t?r.min:flen())*60,...(t?{len:r.min,auto:1}:{})};run(ui.timer,true);break}
  case "tstart":if(!tm)return st;run(tm,true);break;
  case "tpause":if(!tm)return st;tm.left=remaining(tm,now);run(tm,false);break;
  case "treset":if(!tm)return st;tm.left=(tm.phase==="break"?blen():flen(tm))*60;run(tm,false);break;
@@ -333,14 +377,14 @@ export function act(st,a){
  case "tinc":case "tdec":{if(!tm)return st;const d=a.a==="tinc"?1:-1;if(k==="f"&&tm.len)tm.len=clamp(tm.len+5*d,5,120);else if(k==="f")map(me,"prefs").flen=clamp(flen()+5*d,5,90);else map(me,"prefs").blen=clamp(blen()+d,1,30);
   if(!tm.run&&(tm.phase==="focus"||tm.phase==="break"))tm.left=(tm.phase==="break"?blen():flen(tm))*60;break}
  case "tclose":ui.timer=null;break;
- case "ttick":{const q=tm&&R(tm.k);if(!q)return st;setOn(date,s,q);ui.newK=q.k;say(tm.l+" ticked",1);break}
- case "tdue":{if(!tm||!tm.run||remaining(tm,now)>0)return st;tm.left=0;run(tm,false);const q=R(tm.k);
-  if(tm.phase==="focus"&&tm.auto&&q&&!isDone(s,q)&&!away(s,q)){setOn(date,s,q);ui.newK=q.k;say(`${tm.l} ticked · ${tm.len} minutes done`,1)}
+ case "ttick":{if(!tm)return st;const {d,x,q}=tday();if(!q)return st;setOn(d,x,q);ui.newK=q.k;say(tm.l+" ticked",1);break}
+ case "tdue":{if(!tm||!tm.run||remaining(tm,now)>0)return st;tm.left=0;run(tm,false);const {d,x,q}=tday();
+  if(tm.phase==="focus"&&tm.auto&&q&&!isDone(x,q)&&!away(x,q)){setOn(d,x,q);ui.newK=q.k;say(`${tm.l} ticked · ${tm.len} minutes done`,1)}
   tm.phase=tm.phase==="break"?"bdone":"done";break}
  // edit plan
  case "esave":if(!dr)return st;dr.l=dr.l.trim()||"row";dr.t=dr.t.trim();if(dr.items)dr.items=dr.items.map(x=>x.trim()).filter(Boolean);ui.editing=null;ui.lerr="";break;
  case "up":case "down":{const ks=plan.map(q=>q.k),i=ks.indexOf(k),j=a.a==="up"?i-1:i+1;if(i<0||j<0||j>=ks.length)return st;[ks[i],ks[j]]=[ks[j],ks[i]];me.order=ks;break}
- case "rm":{if(!dr)return st;if((me.rows||{})[k])delete me.rows[k];else delete sh.rows[k];me.order=plan.map(q=>q.k).filter(x=>x!==k);if(ui.editing===k)ui.editing=null;say("removed "+dr.l,1);break}
+ case "rm":{if(!dr)return st;if((me.rows||{})[k])delete me.rows[k];else delete sh.rows[k];me.order=plan.map(q=>q.k).filter(x=>x!==k);if(ui.editing===k)ui.editing=null;say("deleted "+dr.l,1);break}
  case "etype":{if(!dr||!ROWKINDS.includes(a.v))return st;dr.kind=a.v;if(a.v==="list"&&!dr.items)dr.items=[];if(a.v==="count"&&!dr.n){dr.n=8;dr.unit=dr.unit||"times"}if(a.v==="timed"&&!dr.min)dr.min=20;break}
  case "egoal":if(!dr)return st;dr.goal=clamp((dr.goal||0)+sign(a.v),0,7);break;
  case "egn":if(!dr||!dr.n)return st;dr.n=clamp(dr.n+sign(a.v),1,30);break;
@@ -348,19 +392,24 @@ export function act(st,a){
  case "edays":if(!dr)return st;dr.days=a.v==="wd"?[0,1,2,3,4]:a.v==="we"?[5,6]:ALL.slice();break;
  case "eday":{const d=+a.v,days=dr&&(dr.days||ALL.slice());if(!dr||!ALL.includes(d))return st;if(days.includes(d)&&days.length===1){say("a row needs at least one day");break}
   dr.days=days.includes(d)?days.filter(x=>x!==d):[...days,d].sort();break}
- case "etypes":{if(!dr||!typeVals(P).includes(a.v))return st;const t=dr.types||[];dr.types=t.includes(a.v)?t.filter(x=>x!==a.v):[...t,a.v];if(!dr.types.length)delete dr.types;break}
+ case "etypes":{if(!dr||!typesOf(P).some(x=>x[0]===a.v))return st;const t=dr.types||[];dr.types=t.includes(a.v)?t.filter(x=>x!==a.v):[...t,a.v];if(!dr.types.length)delete dr.types;break}
  case "eirm":if(!dr||!dr.items||!(+a.i in dr.items))return st;dr.items.splice(+a.i,1);break;
  case "eiadd":{const l=str(a.l,40).trim();if(!dr||!dr.items||!l||dr.items.length>=30)return st;dr.items.push(l);break}
  case "eitem":if(!dr||!dr.items||!(+a.i in dr.items))return st;dr.items[+a.i]=str(a.l,40);break;
  case "elrm":if(!dr||!dr.links||!(+a.i in dr.links))return st;dr.links.splice(+a.i,1);break;
  case "link":{if(!dr||!str(a.u,2000).trim())return st;const u=webUrl(a.u);
-  if(!u)ui.lerr="That link can't be saved. Only web links (http:// or https://) work here.";else if((dr.links||[]).length>=5)ui.lerr="Up to 5 links on a task.";else{dr.links=[...(dr.links||[]),u];ui.lerr=""}break}
+  if(!u)ui.lerr="That link can't be saved. Only web links (http:// or https://) work here.";else if((dr.links||[]).length>=5)ui.lerr="Up to 5 links on a row.";else{dr.links=[...(dr.links||[]),u];ui.lerr=""}break}
  case "eflag":if(!dr||a.v!=="streak")return st;dr.streak=dr.streak?0:1;break;
  case "eshare":{if(a.v==="1"&&(me.rows||{})[k]&&Object.keys(sh.rows||{}).length>=ROWS_SHARED){say(`${ROWS_SHARED} shared rows at most`);break}
-  // a shared row gets a fresh key: the other person may have a row of their own under this one (starter keys such as walk)
-  let nk=k;if(a.v==="1"&&(me.rows||{})[k]){nk=newKey();map(sh,"rows")[nk]=me.rows[k];delete me.rows[k];
+  // a shared row gets a fresh key: the other person may have a row of their own under this one (starter keys such as walk).
+  // The new key starts with the old one, so a wake or walk row keeps its extras (role)
+  let nk=k;if(a.v==="1"&&(me.rows||{})[k]){nk=k.slice(0,19)+"-"+newKey().slice(1,5);map(sh,"rows")[nk]=me.rows[k];delete me.rows[k];
    for(const d of Object.values(me.days||{}))for(const f of ["ticks","cnt","lst","skip","moved"])if(d[f]&&Object.hasOwn(d[f],k)){d[f][nk]=d[f][k];delete d[f][k]}}
-  else if(a.v==="0"&&(sh.rows||{})[k]){map(me,"rows")[k]=sh.rows[k];delete sh.rows[k]}else return st;
+  else if(a.v==="0"&&(sh.rows||{})[k]){map(me,"rows")[k]=sh.rows[k];delete sh.rows[k];
+   // what was done while it was shared comes along into my days (outings become a count)
+   for(const [d,x] of Object.entries(sh.days||{})){const g=f=>(x[f]||{})[k],p=g("paws");
+    for(const [f,y] of Object.entries({ticks:g("ticks")&&1,cnt:p?Object.keys(p).length:g("cnt"),lst:g("lst")}))if(y!=null)map(MD(d),f)[k]=structuredClone(y)}}
+  else return st;
   me.order=plan.map(q=>q.k===k?nk:q.k);if(ui.editing===k)ui.editing=nk;break}
  case "ef":{const max=Object.hasOwn(FIELDS,a.f)&&FIELDS[a.f],v=str(a.v,max||0);if(!dr||!max||a.f==="l"&&!v.trim())return st;dr[a.f]=v;break}
  case "newrow":{if(Object.keys(me.rows||{}).length>=ROWS_ME){say(`${ROWS_ME} rows at most`);break}const key=newKey();map(me,"rows")[key]={l:"new row",t:"",kind:"tick",s:"",days:ALL.slice(),streak:0,goal:0,note:"",links:[],...(okKey(a.st)?{st:a.st}:{})};
@@ -391,7 +440,6 @@ export function act(st,a){
   if(!w0&&won(L2,y,k)){ui.lwin=k;say(`${nOf(lcnt(L2,y,k),k)} in ${y} · goal reached!`,1)}break}
  case "lgclr":{if(!LK.includes(k)||!lgoal(L,y,k))return st;delete me.logGoals[y][k];if(!Object.keys(me.logGoals[y]).length)delete me.logGoals[y];ui.lgo=null;say(`no ${LT[k][0]} goal for ${y}`,1);break}
  default:return st}
- // each changed day carries its own [have, need]; frozen once it is more than 7 days old
- for(const d of touched)if(d>=addDays(today,-7)&&(me.days||{})[d]){const c=cnt(dayOf(me,sh,P,d));me.days[d].sum=[c.have,c.need]}
- if(undo)ui.undo={me:diff(me,st.me),shared:diff(sh,st.shared||{})};
+ sums(me,sh,P,today,touched);
+ if(undo)ui.undo={me:diff(me,st.me),shared:diff(sh,st.shared||{}),fme:diff(st.me,me),fsh:diff(st.shared||{},sh)};
  return {...st,me,shared:sh,ui}}

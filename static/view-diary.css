@@ -119,10 +119,6 @@ textarea{font:inherit}
 .win{animation:winin .7s cubic-bezier(.2,.9,.3,1.3) both}
 @keyframes winin{from{transform:scale(.3) rotate(-30deg);opacity:0}}
 .win{transform-box:fill-box;transform-origin:50% 50%}
-.twk{animation:twk 2.4s ease-in-out infinite alternate}
-@keyframes twk{to{opacity:.35}}
-.drift{animation:drift 9s ease-in-out infinite alternate}
-@keyframes drift{to{transform:translateX(18px)}}
 /* ================= 1 · sticker diary ================= */
 :root{--bg:#f3e4ef;--page:#fffaf3;--dot:#ead3de;--ink:#4a2b3d;--mut:#76505f;--acc:#b02f66;--pink:#ff8fb1;--soft:#ffe1ea;--mint:#c8f0de;--butter:#ffefb0;--lav:#e5dbff;--line:#e8cfda;--card:#fff;--toast:#4a2b3d;--toastfg:#fff6fa;color-scheme:light}
 [data-theme=dark]{--bg:#15111c;--page:#231d2e;--dot:#3a3048;--ink:#f8ecf2;--mut:#cdb7c8;--acc:#ff9fc2;--pink:#ff8fb1;--soft:#43283a;--mint:#1f4239;--butter:#433b1d;--lav:#332a4c;--line:#463a53;--card:#2c2538;--toast:#ffe9f1;--toastfg:#3d2530;color-scheme:dark}
@@ -145,7 +141,6 @@ textarea{font:inherit}
 .d1 .wt.c{top:-9px;left:34px;transform:rotate(-3deg);background:repeating-linear-gradient(90deg,#d9ccff 0 6px,#efe8ff 6px 12px)}
 .d1 .top .brand{font:700 26px/1 var(--hand)}
 .d1 .top .brand i{color:var(--acc);font-style:normal}
-.d1 .sw{font-size:14px}
 .d1 .nb{border:2px dashed var(--line);background:var(--page)}
 .d1 .nb:hover{border-color:var(--pink)}
 .d1 .hi{font:700 40px/1 var(--hand)}
@@ -189,7 +184,6 @@ textarea{font:inherit}
 .d1 .add:hover{background:var(--soft)}
 .d1 .kv .tok .e{fill:none;stroke:var(--mut);stroke-width:1.6;stroke-dasharray:3 3}
 .d1 .bar{background:var(--soft)}.d1 .bar i{background:repeating-linear-gradient(45deg,#ff8fb1 0 6px,#ffb3c9 6px 12px)}
-.d1 .wk .tb{stroke:none}
 .d1 .wk .gl{stroke:var(--acc);stroke-width:1.6;stroke-dasharray:5 4}
 .d1 .note{border:2px dashed var(--line);background:transparent;background-image:repeating-linear-gradient(transparent 0 27px,var(--line) 27px 29px);line-height:29px;font:700 20px/29px var(--hand)}
 .d1 .wd{border:2px solid var(--line);background:var(--page)}

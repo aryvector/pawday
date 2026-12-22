@@ -43,6 +43,7 @@ export default async function sheet(T) {
   // S2 another day: yesterday gets some ticks, then the banner offers the rest
   await A.click(".dnav [data-a=day]");
   check("S2 the previous day opens", [await A.text(".hello .date"), await A.ev(`document.querySelector('.dnav [data-a=day][aria-current]')`)], ["Wednesday 9 December", null]);
+  check("S2 the words follow the day on screen", [await A.text("[data-a=add]"), await A.text(".types .lab"), await A.text(".secth p")], ["add for Wed 9", "the day was", "// parts list · the plan"]);
   for (const k of ["wake", "walk", "shop", "bed"]) await A.click(`[data-a=tick][data-k=${k}]`);
   check("S2 ticks on that day", await pct(), "40%");
   await synced();
@@ -60,7 +61,7 @@ export default async function sheet(T) {
   check("S2 undo the carry", [await count(".items>li"), await A.text(".yd .lk")], [7, "yesterday: 3 left · fill in"]);
   await A.click("[data-a=ydopen]");
   await A.click(".ydp>.btns [data-a=ydo]:not([data-k])");
-  check("S2 fill in all of yesterday", [await toast(), await A.text(".yd")], ["yesterday is filled in", "yesterday: all filled in"]);
+  check("S2 fill in all of yesterday", [await toast(), await A.text(".yd")], ["yesterday is filled in", "yesterday: nothing left open"]);
 
   // S3 tick, skip, undo; the dogs walk; wake time and walk length can be corrected
   // (this machine may ask for reduced motion: say no here, S18 checks the reduced case)
@@ -86,7 +87,7 @@ export default async function sheet(T) {
   await undo();
   check("S3 undo skip", [await pct(), await toast()], ["20%", null]);
   await A.click("[data-a=tick][data-k=walk]");
-  check("S3 untick", [await pct(), await toast()], ["10%", "unticked"]);
+  check("S3 untick", [await pct(), await toast()], ["10%", "unticked Walk the dogs"]);
   await undo();
   check("S3 undo untick", await pct(), "20%");
 
@@ -142,7 +143,7 @@ export default async function sheet(T) {
   await A.click("[data-a=paw][data-k=dogs]");
   check("S6 one back", [await pawCv(), await roOn("dogs"), await pct(), await toast()], ["3 of 4 outings · Alex", false, "50%", "dog outing unticked"]);
   await synced();
-  check("S6 the outings are in the shared document", await A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>j.shared.days[${J(DAY)}].paws.dogs)`), ["alex", "alex", "alex"]);
+  check("S6 the outings are in the shared document", await A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>{const m=j.shared.days[${J(DAY)}].paws.dogs;return Object.keys(m).sort().map(i=>m[i])})`), ["alex", "alex", "alex"]);
 
   // S7 focus timer
   await A.click("[data-a=focus][data-k=bed]");
@@ -275,7 +276,7 @@ export default async function sheet(T) {
   check("S10 an empty name is refused", (await elist()).includes("Read a book"), true);
   await A.click("[data-a=edit][data-k=bed]");
   await A.click("[data-a=rm][data-k=bed]");
-  check("S10 delete", [await toast(), (await elist()).includes("Bed"), await has(".edb")], ["removed Bed", false, false]);
+  check("S10 delete", [await toast(), (await elist()).includes("Bed"), await has(".edb")], ["deleted Bed", false, false]);
   await undo();
   check("S10 undo delete", (await elist()).includes("Bed"), true);
   await A.click("[data-a=newrow]");
@@ -345,8 +346,25 @@ export default async function sheet(T) {
   check("S12 restored: the hostile row is plain text", [(await rowText(evil)) !== null, await rowText("Wake up"), await has("#pwn")], [true, null, false]);
   await A.click("[data-a=notes][data-k=wake]");
   check("S12 the backup's note is text, only web links survive", [await A.text(".np .nn"), await A.ev(`[...document.querySelectorAll(".np a")].map(a=>a.getAttribute("href"))`)], ["<script>alert(1)</script>", ["https://ok.example.com/a"]]);
-  await undo();
+  await undo();  // the old document goes back to the server first (PUT), then shows
+  await A.until(`document.querySelectorAll(".items .l")[1]?.textContent==="Wake up"`).catch(() => 0);
   check("S12 undo the restore", (await names(".items .l")).split("|").slice(0, 2).join("|"), "Walk the dogs|Wake up");
+  // undo of a restore when the document before it is bigger than a patch may be (256 KB): the old document goes back by PUT
+  const big = {...backup, days: {...backup.days}}, bigf = join(dl, "big.json"), restore = async f => {
+    await A.setFile('input[data-f="file"]', f);
+    await A.until(`document.querySelector("#restore")`);
+    await A.click("[data-a=rstok]");
+    await A.until(`!document.querySelector("#restore")`);
+  };
+  for (let i = 0; i < 1500; i++) big.days[new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10)] = {note: "n".repeat(200)};
+  writeFileSync(bigf, J(big));
+  await restore(bigf);
+  await restore(hostile);
+  await undo();
+  const ndays = () => A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>Object.keys(j.me.days).length)`);
+  for (let i = 0; i < 50 && await ndays() < 1500; i++) await sleep(100);
+  check("S12 undo of a restore brings back a document over 256 KB", await ndays() >= 1500, true);
+  await restore(bk);  // back to the plan as it was before S12
 
   // S13 theme: light, kept after a reload, contrast in both
   const contrast = `(()=>{const L=c=>{const m=c.match(/[\\d.]+/g).map(Number).slice(0,3).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*m[0]+.7152*m[1]+.0722*m[2]};

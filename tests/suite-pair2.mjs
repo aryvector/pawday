@@ -21,6 +21,7 @@ export default async function pair2(T) {
   const row = (P, k) => P.ev(rowOf(k));
   const state = P => P.ev(`fetch("api/u/${P.u}/state").then(r=>r.json())`);
   const sday = async (P, d = DAY) => (await state(P)).shared.days[d] || {};
+  const outs = m => Object.keys(m || {}).sort().map(i => m[i]);  // shared outings {outingId: userId}, ids in time order
   const mday = async (P, d = DAY) => (await state(P)).me.days[d] || {};
   const synced = (P, ms = 10000) => P.until(`!localStorage.getItem("pd:${P.u}:q") && document.querySelector(".live")?.textContent==="live · in sync"`, ms);
   const go = async (P, v) => { await P.click(`.menu [data-a=go][data-k=${v}]`); await P.until(`document.querySelector('.menu [aria-current=page]')?.dataset.k===${J(v)}`); };
@@ -79,7 +80,7 @@ export default async function pair2(T) {
   await B.click(`[data-a=paw][data-k=dogs][data-i="1"]`);
   check("P3 B adds the second -> A counts both names within 6 s", await wait(A, `document.querySelector("[data-a=paw][data-k=dogs]").closest(".ctr").querySelector(".cv").textContent==="2 of 4 outings · Alex 1, Sam 1"`), true);
   await synced(B);
-  check("P3 the server holds both outings in order", (await sday(A)).paws.dogs, ["alex", "sam"]);
+  check("P3 the server holds both outings in order", outs((await sday(A)).paws.dogs), ["alex", "sam"]);
 
   /* ---------------- P4 different shared rows ticked in the same second both survive ---------------- */
   await Promise.all([A.click(`[data-a=tick][data-k="${Bd}"]`), B.click(`[data-a=tick][data-k="${Rd}"]`)]);
@@ -98,27 +99,27 @@ export default async function pair2(T) {
   check("P5 both screens show 2 of 4 within 6 s", [await wait(A, `document.querySelector('[data-a=lexp][data-k="${L}"]').textContent.includes("2 of 4 items")`),
     await wait(B, `document.querySelector('[data-a=lexp][data-k="${L}"]').textContent.includes("2 of 4 items")`)], [true, true]);
 
-  /* ---------------- P6 the same counter at the same moment: last write wins, both screens show what was stored ---------------- */
+  /* ---------------- P6 the same counter at the same moment: both outings are kept, both screens show what was stored ---------------- */
   await Promise.all([plusA(), B.click(`[data-a=paw][data-k=dogs][data-i="2"]`)]);
   await Promise.all([synced(A), synced(B)]);
-  const p6 = (await sday(A)).paws.dogs;
-  check("P6 one of the two third outings wins (last write wins); the list is whole", [p6.length, p6.slice(0, 2), ["alex", "sam"].includes(p6[2])], [3, ["alex", "sam"], true]);
-  const by6 = p6.map(u => u === "alex" ? "A" : "S").join("") + "-";
-  check("P6 both screens settle on the stored outings within 6 s", [await wait(A, `document.querySelector("[data-a=paw][data-k=dogs]").closest(".ctr").querySelector(".cv").textContent.startsWith("3 of 4 outings")`),
+  const p6 = outs((await sday(A)).paws.dogs);
+  check("P6 both third outings are kept", [p6.length, p6.slice(0, 2), [...p6.slice(2)].sort()], [4, ["alex", "sam"], ["alex", "sam"]]);
+  const by6 = p6.map(u => u === "alex" ? "A" : "S").join("");
+  check("P6 both screens settle on the stored outings within 6 s", [await wait(A, `document.querySelector("[data-a=paw][data-k=dogs]").closest(".ctr").querySelector(".cv").textContent.startsWith("4 of 4 outings")`),
     await wait(B, `[...document.querySelectorAll("[data-a=paw][data-k=dogs]")].map(b=>b.getAttribute("aria-pressed")==="true"?(b.classList.contains("by-a")?"A":"S"):"-").join("")===${J(by6)}`)], [true, true]);
 
   /* ---------------- P7 undo of a shared tick keeps what the other person changed meanwhile ---------------- */
   await A.click(`[data-a=tick][data-k="${Bd}"]`);
   check("P7 A unticks a shared row and gets an undo", await A.ev(`!!document.querySelector(".toast [data-a=undo]")`), true);
   await synced(A);
-  await B.click(`[data-a=paw][data-k=dogs][data-i="3"]`);
+  await B.click(`[data-a=paw][data-k=dogs][data-i="3"]`);  // takes the fourth outing back
   await synced(B);
   await focus(A);
-  await A.until(`document.querySelector("[data-a=paw][data-k=dogs]").closest(".ctr").querySelector(".cv").textContent.startsWith("4 of 4")`);
+  await A.until(`document.querySelector("[data-a=paw][data-k=dogs]").closest(".ctr").querySelector(".cv").textContent.startsWith("3 of 4")`);
   await A.click(".toast [data-a=undo]");
   await synced(A);
   const d7 = await sday(A);
-  check("P7 the undo brings Alex's tick back and keeps Sam's fourth outing", [d7.ticks[Bd], d7.paws.dogs.length, d7.paws.dogs[3], await pressed(A, Bd)], ["alex", 4, "sam", "true"]);
+  check("P7 the undo brings Alex's tick back and keeps Sam's change to the outings", [d7.ticks[Bd], outs(d7.paws.dogs).length, await pressed(A, Bd)], ["alex", 3, "true"]);
   check("P7 B sees the tick back within 6 s", await wait(B, `${tk(Bd)}?.getAttribute("aria-pressed")==="true"`), true);
 
   /* ---------------- P8 making a shared row personal again ---------------- */
@@ -273,4 +274,46 @@ export default async function pair2(T) {
   await synced(A);
   const sh14 = (await state(A)).shared.days;
   check("P14 each shared tick sits on its own date", [sh14[NEXT].ticks[W], sh14[DAY].ticks[W], sh14[DAY].ticks[Bd], sh14[NEXT].ticks[Bd]], ["alex", "alex", "alex", undefined]);
+
+  /* ---------------- P15 a change made while a patch is on its way goes after it, and both reach the server ---------------- */
+  // A's PATCH requests are held in the browser (CDP Fetch) until released; P16 answers them with a 400 instead
+  let mode = "hold";
+  const held = [];
+  A.on("Fetch.requestPaused", p => {
+    if (mode === "hold") held.push(p.requestId);
+    else if (mode === "refuse") A.S("Fetch.fulfillRequest", {requestId: p.requestId, responseCode: 400, responseHeaders: [{name: "Content-Type", value: "application/json"}],
+      body: Buffer.from(J({error: "bad days"})).toString("base64")});
+    else A.S("Fetch.continueRequest", {requestId: p.requestId});
+  });
+  await synced(A);
+  await A.S("Fetch.enable", {patterns: [{urlPattern: "*/api/u/alex/state", requestStage: "Request"}]});
+  const two = await A.ev(`[...document.querySelectorAll("[data-a=tick][aria-pressed=false]")].slice(0,2).map(b=>b.dataset.k)`);
+  await A.click(`[data-a=tick][data-k="${two[0]}"]`);
+  for (let i = 0; i < 50 && !held.length; i++) await sleep(100);
+  await A.click(`[data-a=tick][data-k="${two[1]}"]`);
+  await sleep(300);
+  check("P15 the first patch is held, the second waits behind it", [held.length, await A.ev(`JSON.parse(localStorage.getItem("pd:alex:q")).length`)], [1, 2]);
+  mode = "pass";
+  await A.S("Fetch.continueRequest", {requestId: held[0]});
+  await synced(A);
+  await A.S("Fetch.disable");
+  const s15 = await state(A), on15 = k => !!(s15.me.days[NEXT]?.ticks?.[k] || s15.shared.days[NEXT]?.ticks?.[k]);
+  check("P15 both ticks are on the server", two.map(on15), [true, true]);
+
+  /* ---------------- P16 a refused patch: the message names what was undone, the screen shows the server's state again ---------------- */
+  mode = "refuse";
+  await A.S("Fetch.enable", {patterns: [{urlPattern: "*/api/u/alex/state", requestStage: "Request"}]});
+  const k16 = await A.ev(`document.querySelector("[data-a=tick][aria-pressed=false]").dataset.k`);
+  await A.click(`[data-a=tick][data-k="${k16}"]`);
+  check("P16 the message says which day's changes were undone", await wait(A, `document.querySelector(".toast")?.textContent.includes("The server refused changes to Fri 11, so they were undone.")`), true);
+  check("P16 the tick is gone again, reloaded from the server", await wait(A, `${tk(k16)}?.getAttribute("aria-pressed")==="false"`), true);
+  await A.S("Fetch.disable");
+  check("P16 nothing left in the queue", await A.ev(`localStorage.getItem("pd:alex:q")`), null);
+
+  /* ---------------- P17 an own change is applied from the patch: no download of both documents afterwards ---------------- */
+  await A.ev(`(()=>{const f=window.fetch;window.__full=0;window.fetch=async(...a)=>{const r=await f(...a);if(/state\\?me=/.test(String(a[0]))&&r.status===200)window.__full++;return r};return 1})()`);
+  await A.click(`[data-a=tick][data-k="${await A.ev(`document.querySelector("[data-a=tick][aria-pressed=false]").dataset.k`)}"]`);
+  await synced(A);
+  await sleep(4500);  // one poll at least
+  check("P17 after a tick no poll brought both documents again", await A.ev(`window.__full`), 0);
 }

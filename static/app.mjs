@@ -21,15 +21,18 @@
 //   [gate] view        as above
 //   [gate] theme       "dark" | "light" (on gate screens: the last theme used on this device)
 //   [gate] toast       {m, undo} | null; hidden after 6.5 s
-//   [gate] sync        {live: "on" | "off", queue: changes waiting to be sent}. Status text: "live · in sync" when on,
-//                      "offline · N changes will sync" when off
+//   [gate] sync        {live: "on" | "off" | "busy", queue: changes waiting to be sent}. Status text: "live · in sync" when on,
+//                      "offline · N changes will sync" when off, "server busy · N changes will sync" when the server
+//                      answers 5xx or 429 (no " · N changes will sync" part when nothing waits)
 //   [gate] update      1 when a new version is on the server: show a notice with a data-a="reload" button
 //   [gate] profiles    [{id, name, style, accent}] people this device is paired for. Picker list; offer a data-a="switch"
 //                      button when there is more than one
-//   [gate] gate        {err: message for the unpaired screen or "", busy: 1 while pairing runs}
+//   [gate] gate        {err: message for the unpaired screen or "", busy: 1 while pairing runs, bad: 1 when err is about
+//                      the pasted link (mark that field invalid)}
 //   [gate] pair        view "pair": {name: whose link it is, left: seconds the link lives, dn: suggested device name,
 //                      kind: suggested kind, kinds: ["phone","tablet","laptop","desktop"]}
-//   devices            [{id, name, kind, me: 1 on this device, seen, paired}] or null while loading; seen "now" |
+//   devices            [{id, name, kind, me: 1 on this device, seen, paired}], null while loading, false when it could not
+//                      load (it loads again when the device is back online); seen "now" |
 //                      "today 14:05" | "yesterday 21:40" | "3 Dec" (| "3 Dec 2025"), paired "3 Dec"
 //   pairLink           {link, left: seconds, out: 1 once it ran out} | null
 //   qr                 the pairing link as a QR code {size, d}: <svg viewBox="0 0 size size"><path d="d"/></svg> | null
@@ -50,13 +53,12 @@
 //   Escape closes the top overlay (restore, device remove, menu, log form, goal, notes, add form, editor, stopped timer).
 // App actions (the rest go to core act): who k=<user>, notme, switch, day v=<YYYY-MM-DD>, reload, csv, backup,
 //   rmok k=<device id>, qr, qrx, qrcopy, rstok; forms pair (fields dn, kind) and paste (field link).
-import {act, viewOf, diff, applyPatch, queuePatch, UI0, isoOf, addDays, isDate, prog, sanitiseBackup, backupOf, csvOf} from "./core.mjs";
+import {act, viewOf, diff, applyPatch, queuePatch, UI0, isoOf, addDays, isDate, prog, sanitiseBackup, backupOf, csvOf, lbl, MON} from "./core.mjs";
 import {qrSvgPath} from "./qr.mjs";
 
 const root = document.getElementById("app");
-const POLL = 4000, VCHECK = 60000, TOAST = 6500, NARROW = 700, MAXFILE = 2 * 1024 * 1024;
+const POLL = 4000, VCHECK = 60000, TOAST = 6500, NARROW = 700, MAXFILE = 20 * 1024 * 1024;  // a backup is the 10 MB document at most, with line breaks
 const KINDS = ["phone", "tablet", "laptop", "desktop"];
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const NET = "Can't reach the server. Try again in a moment.";
 const USED = "This pairing link has been used or has run out. Ask for a new one.";
 const TRIES = "Too many tries. Wait 15 minutes, then try again.";
@@ -84,7 +86,7 @@ async function userApi(method, path, body) {
   const r = await api(method, `api/u/${u}/${path}`, body);
   if (r.status === 401) {
     forget(u);
-    if (P && P.id === u) { pick = null; boot("This device was signed out. Ask for a new pairing link to get back in."); }
+    if (P && P.id === u) { pick = null; boot(`${P.name} is signed out on this device. Ask for a new pairing link to get back in.`); }
     throw new Gone();
   }
   return r;
@@ -184,23 +186,39 @@ function rebuild() {
 
 function saveQueue() { lsSet(key(P.id, "q"), queue.length ? queue : null); if (!queue.length) waiting = 0; }
 
+// what a refused patch held, in the user's words (days whose only change is their sum are left out)
+function lost(p) {
+  const me = p.me || {}, sh = p.shared || {}, days = new Set();
+  for (const x of [me.days, sh.days]) for (const [d, v] of Object.entries(x || {})) if (!v || Object.keys(v).some(f => f !== "sum")) days.add(d);
+  const what = [...[...days].sort().map(lbl), ...(me.rows || me.order || sh.rows ? ["the plan"] : []), ...(me.prefs ? ["settings"] : []),
+    ...(me.log || me.logGoals ? ["the finished log"] : [])];
+  return `The server refused changes to ${what.join(", ") || "this page"}, so they were undone.`;
+}
+
 // one patch at a time, oldest first; resolves when the queue is empty or the server cannot be reached
 function flush() {
   if (flushing || !queue.length || !P) return flushing || Promise.resolve();
   return flushing = (async () => {
-    let sent = 0;
+    let stale = 0;
     try {
       while (queue.length && P) {
         const u = P.id, p = queue[0];
         let r;
         try { r = await userApi("PATCH", "state", p); } catch (e) { if (!(e instanceof Gone)) setLive("off"); return; }
         if (!P || P.id !== u) return;
-        if (r.status >= 500 || r.status === 429) { setLive("off"); return; }  // the server is there but busy: try again later
-        queue = queue.slice(1); saveQueue(); gen++; sent++;
-        if (!r.ok) { server = {...server, me: {...server.me, rev: -1}}; say("A change could not be saved, so it was undone.", false); }  // refused: reload the truth
+        if (r.status >= 500 || r.status === 429) { setLive("busy"); return; }  // the server is there but busy: try again later
+        queue = queue.slice(1); saveQueue(); gen++;
+        if (r.ok) {
+          // nothing else changed on the server (each sent part is one rev on): apply the patch here instead of downloading
+          // both whole documents again
+          const j = await r.json().catch(() => ({}));
+          if (["me", "shared"].every(d => j[d] === server[d].rev + (p[d] ? 1 : 0)))
+            server = {me: p.me ? {...applyPatch(server.me, p.me), rev: j.me} : server.me, shared: p.shared ? {...applyPatch(server.shared, p.shared), rev: j.shared} : server.shared};
+          else stale = 1;
+        } else { server = {...server, me: {...server.me, rev: -1}}; stale = 1; say(lost(p), false); }  // refused: reload the truth
         setLive("on");
       }
-    } finally { flushing = null; if (sent) poll(); }
+    } finally { flushing = null; if (stale) poll(); }
   })();
 }
 
@@ -222,7 +240,8 @@ async function poll() {
         rebuild();
         if (docs() !== before) { live = "on"; paint(); }
       } else if (!flushing) again = true;  // a patch landed meanwhile, so this answer may predate it (a running flush polls when done)
-    } else if (r.status !== 204) throw new Error(String(r.status));
+    } else if (r.status >= 500 || r.status === 429) { setLive("busy"); return; }
+    else if (r.status !== 204) throw new Error(String(r.status));
     setLive("on");
   } catch (e) { if (!(e instanceof Gone)) setLive("off"); }
   finally { polling = false; }
@@ -258,7 +277,7 @@ const linkState = () => pairLink && {link: pairLink.link, left: pairLink.out ? 0
 function viewState() {
   const common = {sync: {live, queue: waiting}, update, profiles: profiles.map(({id, name, style, accent}) => ({id, name, style, accent}))};
   if (!st) return {...common, view: G.view, theme: lsGet("pd:theme", style === "diary" ? "light" : "dark"), toast: gToast,
-    gate: {err: G.err, busy: G.busy}, pair: pairInfo && {...pairInfo, left: left(pairInfo.end), kinds: KINDS}};
+    gate: {err: G.err, busy: G.busy, bad: G.bad ? 1 : 0}, pair: pairInfo && {...pairInfo, left: left(pairInfo.end), kinds: KINDS}};
   const s = viewOf(st, Date.now());
   return Object.assign(s, common, {devices, pairLink: linkState(), qr: pairLink && !pairLink.out ? qr : null, dragK, bump: 0,
     stickers: (P.stickers || []).map((c, i) => ({url: `api/u/${P.id}/stickers/${i}`, c}))});
@@ -325,6 +344,7 @@ function commit(next, repaint = true) {
 
 function dispatch(a, input = false) {
   if (Object.hasOwn(APP, a.a)) return APP[a.a](a);
+  if (a.a === "undo" && st && st.ui.undo && st.ui.undo.put) return unrestore();
   if (!st) return;
   const next = act(st, {...a, now: Date.now()});
   if (next === st) return;
@@ -345,10 +365,10 @@ function download(name, text, type) {
 async function loadDevices() {
   try {
     const r = await userApi("GET", "devices");
-    if (!r.ok) return;
+    if (!r.ok) throw new Error(String(r.status));
     devices = (await r.json()).sort((a, b) => b.me - a.me || b.seen - a.seen).map(fmtDev);
-    paint();
-  } catch { /* offline or signed out */ }
+  } catch (e) { if (e instanceof Gone) return; devices = false; }
+  paint();
 }
 
 async function readBackup(input) {
@@ -361,6 +381,29 @@ async function readBackup(input) {
   const x = sanitiseBackup(o, P);
   if (typeof x === "string") return say(x);
   dispatch({a: "restore", data: x});
+}
+
+// the whole own document by PUT (a restore and its undo: as a PATCH it could pass the 256 KB limit); true once stored
+async function putMe(me, refused) {
+  const {rev, ...doc} = me;
+  gen++;  // polls already running may hold the old document: ignore them
+  let r;
+  try { r = await userApi("PUT", "state", doc); } catch (e) { if (!(e instanceof Gone)) say(NET); return false; }
+  if (!r.ok) { say(r.status >= 500 || r.status === 429 ? "Can't reach the server. Nothing changed; try again in a moment." : refused); return false; }
+  const nrev = (await r.json()).me;
+  gen++;
+  server = {...server, me: {...structuredClone(doc), rev: nrev}};
+  return true;
+}
+
+// undo of a restore puts back the document from before it
+async function unrestore() {
+  await flush();
+  if (queue.length) return say("Undoing needs a connection. Try again when you're back online.");
+  if (!await putMe(st.ui.undo.put, "The server refused that. Nothing changed.")) return;
+  st = {...st, ui: {...st.ui, undo: null, toast: null}};
+  rebuild();
+  paint();
 }
 
 const APP = {
@@ -381,15 +424,15 @@ const APP = {
     if (!d) return;
     let r;
     try { r = await userApi("DELETE", `devices/${encodeURIComponent(d.id)}`); } catch (e) { if (!(e instanceof Gone)) say(NET); return; }
-    if (d.me && r.ok) { forget(P.id); pick = null; return boot("This device is signed out."); }
+    if (d.me && r.ok) { const n = P.name; forget(P.id); pick = null; return boot(`Signed out of ${n} on this device.`); }
     setUi({rm: null});
-    say(r.ok ? "removed " + d.name : "That device is already gone.");
+    say(r.ok ? "removed " + d.name : r.status === 404 ? "That device is already gone." : NET);
     loadDevices();
   },
   async qr() {
     let r;
     try { r = await userApi("POST", "pair"); } catch (e) { if (!(e instanceof Gone)) say(NET); return; }
-    if (!r.ok) return say(r.status === 409 ? "Three links are open. Cancel them before making a new one." : r.status === 429 ? "Too many links this hour. Try again later." : NET);
+    if (!r.ok) return say(r.status === 409 ? "Three pairing links are still open. They run out within 15 minutes; make a new one then." : r.status === 429 ? "Too many links this hour. Try again later." : NET);
     const j = await r.json();
     pairLink = {link: j.link, end: Date.now() + j.left * 1000, out: 0};
     qr = qrSvgPath(j.link);
@@ -406,15 +449,9 @@ const APP = {
     if (!st || !st.ui.restore) return;
     await flush();
     if (queue.length) return say("Restoring needs a connection. Try again when you're back online.");
-    const next = act(st, {a: "rstok", now: Date.now()}), {rev, ...doc} = next.me;
-    gen++;  // polls already running may hold the old document: ignore them
-    let r;
-    try { r = await userApi("PUT", "state", doc); } catch (e) { if (!(e instanceof Gone)) say(NET); return; }
-    if (!r.ok) return say("The server refused that backup. Nothing changed.");
-    const nrev = (await r.json()).me;
-    gen++;
-    server = {...server, me: {...structuredClone(doc), rev: nrev}};
-    st = {...st, ui: next.ui};
+    const old = st.me, next = act(st, {a: "rstok", now: Date.now()});
+    if (!await putMe(next.me, "The server refused that backup. Nothing changed.")) return;
+    st = {...st, ui: {...next.ui, undo: {put: old}}};
     rebuild();
     if (st.ui.toast) { st.ui.toast.at = Date.now(); armToast(); }
     acted = 1;
@@ -426,14 +463,16 @@ const APP = {
     G.busy = 1; paint();
     let r;
     try { r = await api("POST", "api/pair/claim", {token: pairTok, name, kind}); } catch { G.busy = 0; say(NET); return; }
+    // the link is still good when the device limit refused it: stay here, so pairing can go on once a device is removed
+    if (r.status === 409) { G.busy = 0; return say(`${pairInfo.name} already has 10 devices. Ask them to remove one in my devices, then try again.`); }
     pairTok = pairInfo = null;
     if (r.ok) { pick = (await r.json()).user; return boot(); }
-    boot(r.status === 409 ? "That person has 10 devices already. Remove one in my devices first." : r.status === 429 ? TRIES : USED);
+    boot(r.status === 429 ? TRIES : USED);
   },
   paste: a => {
     const t = String(a.link || "").trim(), m = /#p=([A-Za-z0-9_-]{43})$/.exec(t) || /^([A-Za-z0-9_-]{43})$/.exec(t);
-    if (!m) { G.err = "That isn't a pairing link. Copy the whole link and paste it again."; return paint(); }
-    pairTok = m[1]; G.err = "";
+    if (!m) { G.err = "That isn't a pairing link. Copy the whole link and paste it again."; G.bad = 1; return paint(); }
+    pairTok = m[1]; G.err = ""; G.bad = 0;
     openPair();
   },
 };
@@ -506,7 +545,7 @@ setInterval(() => {
 }, 1000);
 setInterval(() => { if (document.visibilityState === "visible") poll(); }, POLL);
 setInterval(() => { if (document.visibilityState === "visible") checkVersion(); }, VCHECK);
-const wake = () => { poll(); checkVersion(); };
+const wake = () => { poll(); checkVersion(); if (st && st.ui.view === "devices" && devices === false) loadDevices(); };
 addEventListener("focus", wake);
 addEventListener("online", wake);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });

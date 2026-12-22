@@ -29,6 +29,7 @@ COPIES = os.path.join(DATA, "copies")
 PAIR = os.path.join(DATA, "pair")
 DEVICES_FILE = os.path.join(DATA, "devices.json")
 FIXED_NOW = os.environ.get("DAY_NOW")  # tests only: a fixed clock in epoch seconds
+BODY_SECONDS = float(os.environ.get("DAY_BODY_SECONDS", "60"))  # a whole request body must arrive within this (env: tests)
 
 KEEP_DAILY = 30
 KEEP_RESTORE = 10
@@ -36,8 +37,13 @@ LINK_LIFE = 15 * 60
 MAX_LINKS = 3
 MAX_DEVICES = 10
 COOKIE_AGE = 34560000  # 400 days, the most browsers keep
-MAX_DOC = 2 * 1024 * 1024
-BODY_LIMIT = {"PATCH": 256 * 1024, "PUT": 2 * 1024 * 1024}  # everything else: 4 KB
+# shortcut: one JSON file per person, rewritten whole on every change, at most 20000 days and 10 MB. A busy day is about
+# 560 bytes, so the limit arrives after about 50 years of daily use (around 2076); a PATCH already takes ~50 ms at 10 years.
+# Split the days into one file per year before then.
+MAX_DAYS = 20000
+MAX_DOC = 10 * 1024 * 1024
+BODY_LIMIT = {"PATCH": 256 * 1024, "PUT": MAX_DOC}  # everything else: 4 KB
+MAX_CONNECTIONS = 32  # requests served at once; the service may run 64 tasks
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; "
        "frame-ancestors 'none'")
@@ -135,7 +141,7 @@ def arr(val, most, unique=False):
 
 
 def by_date(val):
-    return lambda d: isinstance(d, dict) and len(d) <= 4000 and all(is_date(k) and val(v) for k, v in d.items())
+    return lambda d: isinstance(d, dict) and len(d) <= MAX_DAYS and all(is_date(k) and val(v) for k, v in d.items())
 
 
 def is_user(v):
@@ -156,7 +162,7 @@ DAY = obj({"type": is_key, "ticks": kmap(one, 100), "cnt": kmap(num(0, 99), 100)
            "wakeAt": lambda v: isinstance(v, str) and HHMM.fullmatch(v) is not None, "walkMin": num(0, 600),
            "sum": lambda v: arr(num(0, 999), 2)(v) and len(v) == 2})
 SHARED_DAY = obj({"ticks": kmap(is_user, 100), "cnt": kmap(num(0, 99), 100), "lst": lists,
-                  "paws": kmap(arr(is_user, 30), 100)})
+                  "paws": kmap(kmap(is_user, 30), 100)})  # outings {outingId: userId}
 PREFS = obj({"theme": lambda v: v in ("dark", "light"), "flen": num(1, 120), "blen": num(1, 60)})
 ENTRY = obj({"title": lambda v: is_str(v, 80) and v.strip() != "", "type": lambda v: v in ("book", "project"),
              "date": lambda v: is_date(v) and v >= "2020-01-01", "rating": num(0, 5), "note": text(200)},
@@ -167,13 +173,13 @@ GOALS = lambda d: isinstance(d, dict) and len(d) <= 100 and all(  # noqa: E731
 
 
 def spec_for(name):
-    """(field checks, required fields) for a stored document; the finished log only with feature `log`."""
+    """(field checks, required fields) for a stored document. The finished log is always accepted (shape-checked): the
+    feature `log` only shows its screen, so taking the feature away never locks a document that already holds a log."""
     base = {"v": num(1, 1), "rev": num(0, 2 ** 53), "rows": kmap(row, 50 if name == "shared" else 100)}
     if name == "shared":
         return {**base, "days": by_date(SHARED_DAY)}, ("rows", "days")
-    spec = {**base, "order": arr(is_key, 200, unique=True), "prefs": PREFS, "days": by_date(DAY)}
-    if "log" in CONF["users"][name]["features"]:
-        spec.update(log=kmap(ENTRY, 2000), logGoals=GOALS)
+    spec = {**base, "order": arr(is_key, 200, unique=True), "prefs": PREFS, "days": by_date(DAY), "log": kmap(ENTRY, 2000),
+            "logGoals": GOALS}
     return spec, ("rows", "order", "prefs", "days")
 
 
@@ -209,12 +215,15 @@ def load_config():
     need(isinstance(c, dict), "config")
     need(isinstance(c.get("origin"), str) and re.fullmatch(r"https?://[a-z0-9.-]+(:\d{1,5})?", c["origin"]),
          "origin")
-    need(isinstance(c.get("base"), str) and re.fullmatch(r"(/[a-z0-9-]+)+", c["base"]), "base")
+    c.setdefault("base", "")  # empty: the app is the whole origin (its own subdomain); else a path such as /plan
+    need(isinstance(c["base"], str) and re.fullmatch(r"(/[a-z0-9-]+)*", c["base"]), "base")
     need(is_int(c.get("port"), 1, 65535), "port")
     need(isinstance(c.get("users"), dict) and 1 <= len(c["users"]) <= 10, "users")
     c.setdefault("sharedStarter", [])
     c["_people"] = {}
     for u, p in c["users"].items():
+        # a user id names that person's document and is stored in shared.json (who ticked, who went out): never rename
+        # or remove one once there is data
         need(re.fullmatch(r"[a-z0-9]{1,20}", u) and u not in ("shared", "devices"), "user id")
         need(isinstance(p, dict) and is_str(p.get("name"), 30) and p["name"], u + ".name")
         need(p.get("style") in ("sheet", "diary"), u + ".style")
@@ -247,7 +256,7 @@ def cookie_name(user):
 
 
 def cookie(user, token, age=COOKIE_AGE):
-    return (f"{cookie_name(user)}={token}; Path={CONF['base']}" + ("" if LOCAL else "; Secure")
+    return (f"{cookie_name(user)}={token}; Path={CONF['base'] or '/'}" + ("" if LOCAL else "; Secure")
             + f"; HttpOnly; SameSite=Strict; Max-Age={age}")
 
 
@@ -333,7 +342,10 @@ def apply_patch(user, patch):
             if part in patch:
                 need(isinstance(patch[part], dict) and set(patch[part]) <= fields, part)
                 old = load(name)
-                doc = merge(old, patch[part])
+                try:
+                    doc = merge(old, patch[part])
+                except RecursionError:  # nested deeper than any document field
+                    raise Bad(part) from None
                 doc["rev"] = old["rev"] + 1
                 ready.append((name, doc, validate(name, doc)))
         for name, doc, data in ready:  # both parts valid before either is written
@@ -446,7 +458,8 @@ ROUTES = [(re.compile(rx), methods) for rx, methods in [
     (U + r"stickers/(\d{1,4})", {"GET": "sticker"}),
 ]]
 ERRORS = {400: "bad request", 401: "not signed in", 403: "forbidden", 404: "not found", 405: "method not allowed",
-          409: "conflict", 411: "length required", 413: "too large", 429: "too many tries", 500: "server error"}
+          408: "too slow", 409: "conflict", 411: "length required", 413: "too large", 429: "too many tries",
+          500: "server error"}
 
 
 def static_files():
@@ -520,7 +533,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self):
         method, base = self.command, CONF["base"]
         path = self.path.split("?", 1)[0]
-        if path == base:
+        if base and path == base:
             return self.send(308, headers=[("Location", base + "/")])
         if not path.startswith(base + "/"):
             raise Status(404)
@@ -542,14 +555,13 @@ class Handler(BaseHTTPRequestHandler):
             raise Status(404)
         if method not in methods:
             raise Status(405, headers=[("Allow", ", ".join(methods))])
-        raw = b""
-        if method != "GET":
-            raw = self.read_body(BODY_LIMIT.get(method, 4096))
-            if not self.same_origin():
-                raise Status(403)
+        # origin and cookie first: a request that will be refused never gets its body read
+        if method != "GET" and not self.same_origin():
+            raise Status(403)
         args = found.groups()
         if args:
             self.device = self.auth(args[0])
+        raw = self.read_body(BODY_LIMIT.get(method, 4096)) if method != "GET" else b""
         return getattr(self, methods[method])(raw, *args)
 
     def read_body(self, limit):
@@ -560,7 +572,24 @@ class Handler(BaseHTTPRequestHandler):
             raise Status(400)
         if int(size) > limit:
             raise Status(413)
-        return self.rfile.read(int(size))
+        # one deadline for the whole body, not per read, so a client that trickles bytes cannot hold a thread for long
+        n, data, end = int(size), bytearray(), time.monotonic() + BODY_SECONDS
+        try:
+            while len(data) < n:
+                left = end - time.monotonic()
+                if left <= 0:
+                    raise Status(408)
+                self.connection.settimeout(left)
+                try:
+                    chunk = self.rfile.read1(n - len(data))
+                except OSError:
+                    raise Status(408) from None
+                if not chunk:
+                    raise Status(400)
+                data += chunk
+        finally:
+            self.connection.settimeout(self.timeout)
+        return bytes(data)
 
     def same_origin(self):
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
@@ -603,7 +632,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def limit_pairing(self):
         with LOCK:
-            ok = hit(("ip", self.client_ip()), 10, 15 * 60) and hit(("all",), 60, 3600)
+            ok = hit(("ip", self.client_ip()), 10, 15 * 60)  # per IP only: a global count would let a few IPs block pairing
         if not ok:
             raise Status(429)
 
@@ -698,6 +727,28 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, data, STICKER_TYPES[os.path.splitext(name)[1].lower()], "private, max-age=86400")
 
 
+class Server(ThreadingHTTPServer):
+    """A thread per request, at most MAX_CONNECTIONS at once; past that a new connection is closed at once."""
+    daemon_threads = True
+    slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
 def main():
     global CONF, LOCAL, FILES, DEVICES
     try:
@@ -717,7 +768,7 @@ def main():
     except FileNotFoundError:
         DEVICES = {}
     FILES = static_files()
-    ThreadingHTTPServer(("127.0.0.1", CONF["port"]), Handler).serve_forever()
+    Server(("127.0.0.1", CONF["port"]), Handler).serve_forever()
 
 
 if __name__ == "__main__":

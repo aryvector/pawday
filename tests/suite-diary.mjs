@@ -94,7 +94,7 @@ export default async function diary(T) {
   await A.click("[data-a=undo]");
   check("D5 undo skip", [await pct(), await toast()], ["40%", null]);
   await A.click("[data-a=tick][data-k=wake]");
-  check("D6 untick", [await pct(), await toast()], ["30%", "unticked"]);
+  check("D6 untick", [await pct(), await toast()], ["30%", "unticked Wake up"]);
   await A.click("[data-a=undo]");
   check("D6 undo untick", await pct(), "40%");
 
@@ -159,6 +159,8 @@ export default async function diary(T) {
   await A.click(`.dnav [data-a=day][data-v="2026-12-11"]`);
   await A.until(`document.querySelector(".hello .date").textContent.startsWith("Friday 11")`);
   check("D10 tomorrow shows it from Thu", await A.ev(`[...document.querySelectorAll(".items li")].some(li=>li.textContent.includes("Read")&&li.textContent.includes("from Thu 10"))`), true);
+  check("D10 the words follow the day on screen", [await A.text("[data-a=add]"), await A.text(".types .lab"), await A.ev(`document.querySelector("textarea[data-a=note]").placeholder`)],
+    ["add for Fri 11", "the day was", "How did the day go?"]);
   await A.click(`.dnav [data-a=day][data-v="${DAY}"]`);
   await A.until(`document.querySelector(".hello .date").textContent.includes("today")`);
   await A.click("[data-a=unmove][data-k=read]");
@@ -167,6 +169,8 @@ export default async function diary(T) {
   check("D11 yesterday banner", await A.text(".yd .lk"), "yesterday: 6 left · fill in");
   await A.click("[data-a=ydopen]");
   check("D11 lists the open rows", await count(".yd .ydr b"), 6);
+  check("D11 the buttons say what they do", [await A.text(".yd [data-a=ydo][data-k=walk]"), await A.text(".yd [data-a=ydc][data-k=walk]"), await A.ev(`document.querySelector(".yd [data-a=ydo][data-k=walk]").getAttribute("aria-label")`)],
+    ["it got done", "carry to today", "Walk the dogs got done"]);
   await A.click("[data-a=ydo][data-k=walk]");
   check("D11 done on yesterday", [await toast(), await A.text(".yd .lk")], ["Walk the dogs done on Wed 9", "yesterday: 5 left · fill in"]);
   await A.click("[data-a=ydopen]"); await A.click("[data-a=ydc][data-k=bed]");
@@ -251,7 +255,7 @@ export default async function diary(T) {
   await A.submit("form[data-f=eiadd][data-k=shop]", {l: "tea"});
   check("E10 usual list items", [await count(".tpl input[data-a=eitem]"), await A.ev(`document.querySelector(".erow[data-k=shop] .chs").textContent.includes("5 items")`)], [5, true]);
   await A.click("[data-a=edit][data-k=walk]"); await A.click("[data-a=rm][data-k=walk]");
-  check("E11 delete a row", [await toast(), (await names()).includes("Walk the dogs")], ["removed Walk the dogs", false]);
+  check("E11 delete a row", [await toast(), (await names()).includes("Walk the dogs")], ["deleted Walk the dogs", false]);
   await A.click("[data-a=undo]");
   check("E11 undo delete", (await names()).includes("Walk the dogs"), true);
   await A.click("[data-a=newrow]");

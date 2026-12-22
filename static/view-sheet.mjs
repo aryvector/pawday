@@ -1,9 +1,7 @@
 // pawday view "sheet": the drafting sheet, dark or light. Lifted from the approved design sample, bound to
 // the real `s` (core.mjs viewOf + the fields app.mjs adds; both documented at the top of app.mjs). Interface: render, afterPaint, tick.
 // Every user-made string goes through esc(); data-k/data-v/data-i values too.
-import {esc,safeUrl,linkLabel,hhmm,counted,isDone,away,cnt,prog,left,rows,LI,dayLbl,dayIso,yearStats,DAYN,ALL,KINDS0} from "./core.mjs";
-const f=n=>(Math.round(n*10)/10).toString();
-const mmss=v=>Math.floor(v/60)+":"+String(v%60).padStart(2,"0");
+import {esc,safeUrl,linkLabel,hhmm,counted,isDone,away,cnt,prog,left,rows,LI,dayLbl,dayIso,yearStats,DAYN,ALL,role,rowOf,tOf,dayName,round1 as f,mmss,MON,MH,mIso,timerLen as flen,daysTxt,lvl} from "./core.mjs";
 /* ---------------- icons: one stroke family ---------------- */
 const I={chevL:'<path d="M15 5l-7 7 7 7"/>',chevR:'<path d="M9 5l7 7-7 7"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',
  down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',up:'<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
@@ -15,8 +13,7 @@ const I={chevL:'<path d="M15 5l-7 7 7 7"/>',chevR:'<path d="M9 5l7 7-7 7"/>',che
  count:'<path d="M12 3.5c3.6 4.6 6 8 6 11a6 6 0 0 1-12 0c0-3 2.4-6.4 6-11z"/><path d="M12 11v6M9 14h6"/>',info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1"/>',
  opt:'<rect x="4" y="4" width="16" height="16" stroke-dasharray="3 3"/><path d="M8.5 12.2l2.5 2.5 4.5-5"/>',tick:'<rect x="4" y="4" width="16" height="16"/><path d="M8.5 12.2l2.5 2.5 4.5-5"/>',
  clip:'<path d="M15.5 7.5l-6.8 6.8a2 2 0 0 0 2.8 2.8l7.4-7.4a4 4 0 0 0-5.7-5.7l-7.6 7.6a6 6 0 0 0 8.5 8.5l5.4-5.4"/>',link:'<path d="M10 14a4 4 0 0 0 5.7 0l3.2-3.2a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3.2 3.2a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
- move:'<path d="M4 12h12M12 7l5 5-5 5M20 5v14"/>',cal:'<rect x="4" y="5.5" width="16" height="14.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
- scissors:'<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.4L20 16M8.2 15.6L20 8"/>'};
+ move:'<path d="M4 12h12M12 7l5 5-5 5M20 5v14"/>',cal:'<rect x="4" y="5.5" width="16" height="14.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'};
 const ic=(n,c="ic")=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const CKS=`<svg viewBox="0 0 24 24" aria-hidden="true">${I.check}</svg>`;
 const GRIP='<svg viewBox="0 0 14 22" aria-hidden="true"><rect x="2" y="2" width="3.4" height="3.4"/><rect x="8.6" y="2" width="3.4" height="3.4"/><rect x="2" y="9.3" width="3.4" height="3.4"/><rect x="8.6" y="9.3" width="3.4" height="3.4"/><rect x="2" y="16.6" width="3.4" height="3.4"/><rect x="8.6" y="16.6" width="3.4" height="3.4"/></svg>';
@@ -126,7 +123,7 @@ for(const D in DET){const cell=1/DET[D];DEFS+=`<g id="${sid(0,"shw",D)}">${shado
   ["stand","sit","joy"].forEach(t=>["a","b"].forEach(ab=>DEFS+=`<g id="${sid(k,"t"+t+ab,D)}">${raster(flatOps(tailRig(k,t,ab),k),k,cell)}</g>`))}}
 // the drawings and hatch patterns live once in the page, outside the app root that is repainted
 if(!document.getElementById("sheetdefs"))document.body.insertAdjacentHTML("beforeend",`<svg id="sheetdefs" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
-<pattern id="pdot" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".85" style="fill:var(--pacc)"/></pattern>
+
 <pattern id="phat" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><path d="M0 0V5" style="stroke:var(--pacc)" stroke-width="1.1"/></pattern>
 <pattern id="hA" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><path d="M0 0V5" style="stroke:var(--pacc)" stroke-width="1.4"/></pattern>
 <pattern id="hG" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><path d="M0 0V5" style="stroke:var(--pmut)" stroke-width="1"/></pattern>
@@ -142,13 +139,11 @@ const pupPair=(cls,pose="sit",D="desk")=>`<svg class="${cls}" viewBox="-8 -60 13
 const HEART=[".hh.hh.","hhhhhhh","hhhhhhh",".hhhhh.","..hhh..","...h..."];
 const heart=(x,y,s)=>`<g class="float"><g transform="translate(${n1(x)} ${n1(y)}) scale(${n1(s)})" shape-rendering="crispEdges">${HEART.map((r,yy)=>[...r].map((c,xx)=>c==="h"?`<rect x="${xx}" y="${yy}" width="1.02" height="1.02" fill="#ff8fb1"/>`:"").join("")).join("")}</g></g>`;
 const MOODS=["rough","meh","okay","good","great"],ENERGY=["very low","low","okay","good","full"];
-const MH=["M","T","W","T","F","S","S"];
 /* ---------------- the dog bar: a park, one tile per task ----------------
    From the "Wireframe park" (progress-bar sample, design 4). Each tick fills the next tile and the
    dogs walk onto it; at 100% they reach home and its window lights up. Drawn in thin lines with dimensions. */
 const pathOf=N=>{const P=[[0,0]];let i=0,j=0;for(let n=1;n<=N;n++){if(n%3===0)j--;else i++;P.push([i,j])}return P};
 const arrow=(x,y,dir,cls)=>`<path class="${cls||"fgf"}" d="M${n1(x)} ${n1(y)}l${dir*8} -3v6z"/>`;
-const tOf=(s,k)=>(s.plan.find(r=>r.k===k)||{}).t||"";
 function park(s,W,D){const {have,need}=cnt(s),N=need,p=prog(s),end=N>0&&have>=N,wide=W>500,H=wide?300:316;
  const ox=wide?430:70,oy=wide?150:200,tw=Math.min(wide?56:44,2*(W-ox-34)/(N+2.6)),th=tw/2,k=tw/56,ds=DET[D];
  const P=(i,j)=>[ox+(i-j)*tw/2,oy+(i+j)*th/2],PA=pathOf(N);
@@ -175,12 +170,12 @@ function park(s,W,D){const {have,need}=cnt(s),N=need,p=prog(s),end=N>0&&have>=N,
  g+=call(end,apex[0],apex[1],apex[0],apex[1]-22*k,"home");
  // the log in the corner: a note block
  const lx=wide?24:16,ly=wide?40:26,lh=wide?20:17,sq=Math.min(13,(wide?300:220)/Math.max(N,1));
- const L1=["detail a · park walk",`1 tile = 1 task · ${N} tiles`];
+ const L1=["detail a · park walk",`1 tile = 1 row · ${N} tiles`];
  g+=`<g><text class="fgt" x="${lx}" y="${ly}">${L1[0]}</text><text x="${lx}" y="${ly+lh}">${L1[1]}</text><text class="fgt" x="${lx}" y="${ly+lh*2}">walked ${have} of ${N}</text>`
   +[...Array(N)].map((_,n)=>`<rect class="sqx${n<have?" on":""}" x="${n1(lx+n*sq)}" y="${ly+lh*3-9}" width="${n1(sq-4)}" height="9"/>`).join("")
   +`<text class="act" x="${lx}" y="${ly+lh*4}">${end?"status: home · good day.":p+"% done"}</text></g>`;
  if(wide){const xa=P(0,1)[0],xb=P(cI+.9,cJ+.1)[0],yd=H-12,wk=tOf(s,"wake"),bd=tOf(s,"bed");
-  g+=`<path class="th" d="M${n1(xa)} ${yd-14}V${yd+5}M${n1(xb)} ${yd-14}V${yd+5}"/><path class="ln" d="M${n1(xa)} ${yd}H${n1(xb)}"/>${arrow(xa,yd,1)}${arrow(xb,yd,-1)}<text class="fgt" x="${n1((xa+xb)/2)}" y="${yd-5}" text-anchor="middle">${esc([wk&&"wake "+wk,N+" tasks",bd&&"bed "+bd].filter(Boolean).join(" · "))}</text>`}
+  g+=`<path class="th" d="M${n1(xa)} ${yd-14}V${yd+5}M${n1(xb)} ${yd-14}V${yd+5}"/><path class="ln" d="M${n1(xa)} ${yd}H${n1(xb)}"/>${arrow(xa,yd,1)}${arrow(xb,yd,-1)}<text class="fgt" x="${n1((xa+xb)/2)}" y="${yd-5}" text-anchor="middle">${esc([wk&&"wake "+wk,N+" rows",bd&&"bed "+bd].filter(Boolean).join(" · "))}</text>`}
  if(end)g+=`<g>${heart(apex[0]-46*k,apex[1]-18*k,2*k)}${heart(apex[0]-30*k,apex[1]-30*k,1.6*k)}</g>`;
  const bln=d=>`<g class="bln"><line x1="0" y1="${n1(-50*ds)}" x2="0" y2="${n1(-62*ds)}"/><circle cy="${n1(-62*ds-7)}" r="7"/><text y="${n1(-62*ds-3.5)}" text-anchor="middle">${d+1}</text></g>`;
  g+=`<g class="dogs">${[1,0].map(d=>`<g class="dp dp${d}"><g class="flip"><g transform="translate(${n1(-32*ds)} ${n1(3*ds)}) scale(${ds})">${dogG(d,D,end?"joy":"sit")}</g></g>${bln(d)}</g>`).join("")}</g>`;
@@ -193,9 +188,8 @@ const batt=i=>`<svg class="bt" viewBox="0 0 34 20" aria-hidden="true"><rect x="1
 /* ---------------- shared bits ---------------- */
 const dateTxt=s=>esc(s.dateTxt)+(s.isToday?" · today":"");
 const nav=s=>`<button class="nb" data-a="day" data-v="${dayIso(s,-1)}" aria-label="Previous day">${ic("chevL")}</button><button class="nb" data-a="day" data-v="${s.today}"${s.isToday?' aria-current="date"':""}>today</button><button class="nb" data-a="day" data-v="${dayIso(s,1)}" aria-label="Next day">${ic("chevR")}</button>`;
-const mIso=(s,d)=>new Date(Date.UTC(+s.date.slice(0,4),+s.date.slice(5,7)-1+d,1)).toISOString().slice(0,10); // the 1st of the month d months away
 const mnav=s=>`<span class="mnav"><button class="nb" data-a="day" data-v="${mIso(s,-1)}" aria-label="previous month">${ic("chevL")}</button><button class="nb" data-a="day" data-v="${mIso(s,1)}" aria-label="next month">${ic("chevR")}</button></span>`;
-const liveP=s=>s.sync.live==="on"?`<span class="live on" role="status"><i></i>live · in sync</span>`:`<span class="live off" role="status"><i></i>offline · ${s.sync.queue?`${s.sync.queue} change${s.sync.queue>1?"s":""} will sync`:"will sync"}</span>`;
+const liveP=s=>s.sync.live==="on"?`<span class="live on" role="status"><i></i>live · in sync</span>`:`<span class="live off" role="status"><i></i>${s.sync.live==="busy"?"server busy":"offline"}${s.sync.queue?` · ${s.sync.queue} change${s.sync.queue>1?"s":""} will sync`:""}</span>`;
 const MENU=[["day","today"],["year","year"],["edit","edit plan"],["devices","my devices"]];
 const lookV=s=>`<div class="look"><span>theme</span><span class="seg" role="group" aria-label="theme">${["dark","light"].map(v=>`<button data-a="theme" data-v="${v}" aria-pressed="${s.theme===v}">${v}</button>`).join("")}</span></div>`;
 const brandN=s=>s.name?esc(s.name.toLowerCase()):"paw";
@@ -216,8 +210,8 @@ function ctl(s,r){const K=esc(r.k);
  const on=isDone(s,r),L=esc(r.l),by=on&&s.by[r.k]&&who(s,s.by[r.k]),menu=`<button class="ib mo" data-a="menu" data-k="${K}" aria-expanded="${s.menu===r.k}" aria-label="more for ${L}: skip or move to another day">${ic("dots")}</button>`;
  let h="";
  // tap the value to correct it: the wake time and the walk length are filled in by the tick
- if(r.k==="wake"&&on&&s.wakeAt)h+=`<input class="val" type="time" data-a="wakeset" value="${esc(s.wakeAt)}" aria-label="woke up at">`;
- if(r.k==="walk"&&on&&s.walkMin)h+=`<label class="val"><input type="number" data-a="walkset" min="0" max="600" value="${+s.walkMin||0}" aria-label="walk minutes"><small>min</small></label>`;
+ if(role(r,"wake")&&on&&s.wakeAt)h+=`<input class="val" type="time" data-a="wakeset" value="${esc(s.wakeAt)}" aria-label="woke up at">`;
+ if(role(r,"walk")&&on&&s.walkMin)h+=`<label class="val"><input type="number" data-a="walkset" min="0" max="600" value="${+s.walkMin||0}" aria-label="walk minutes"><small>min</small></label>`;
  if(!on&&r.kind==="timed")h+=`<button class="ib fo" data-a="focus" data-k="${K}" aria-label="start the ${r.min} minute timer for ${L}">${ic("play")}</button>`;
  else if(!on&&r.kind!=="count"&&r.kind!=="dogs")h+=`<button class="ib fo" data-a="focus" data-k="${K}" aria-label="focus timer for ${L}">${ic("timer")}</button>`;
  const box=`<i>${CKS}</i>${by?`<b class="byr" aria-hidden="true">${esc(by.slice(0,1).toUpperCase())}</b>`:""}`,cls=`tk${on?" on":""}${on&&s.newK===r.k?" new":""}`;
@@ -233,7 +227,7 @@ function rowTx(s,r){const K=esc(r.k),L=r.kind==="list"?LI(s,r):null,lk=(r.links|
  return `<span class="ln1"><span class="l">${esc(r.l)}</span>${r.now?'<em class="nowtag">now</em>':""}<i class="ld" aria-hidden="true"></i></span>${tags?`<span class="tags">${tags}</span>`:""}${sm?`<small>${esc(sm)}</small>`:""}${meta?`<span class="meta2">${meta}</span>`:""}`}
 // what opens under a row: the more menu, the counter, the list, the note and links
 function rowSub(s,r){if(away(s,r))return "";let h="";const L=esc(r.l),K=esc(r.k);
- if(s.menu===r.k){const on=isDone(s,r);h+=`<div class="sub rmenu" role="group" aria-label="more for ${L}"><button class="btn sm" data-a="skip" data-k="${K}">${ic("skipf")}skip today</button>${on?"":`<button class="btn sm" data-a="moveto" data-k="${K}" data-v="${dayIso(s,1)}">${ic("move")}move to tomorrow</button><button class="btn sm" data-a="pickday" data-k="${K}" aria-expanded="${!!s.pickDay}">${ic("cal")}pick a day</button>`}
+ if(s.menu===r.k){const on=isDone(s,r);h+=`<div class="sub rmenu" role="group" aria-label="more for ${L}"><button class="btn sm" data-a="skip" data-k="${K}">${ic("skipf")}${s.isToday?"skip today":"skip this day"}</button>${on?"":`<button class="btn sm" data-a="moveto" data-k="${K}" data-v="${dayIso(s,1)}">${ic("move")}move to tomorrow</button><button class="btn sm" data-a="pickday" data-k="${K}" aria-expanded="${!!s.pickDay}">${ic("cal")}pick a day</button>`}
   ${!on&&s.pickDay?`<div class="dpk" role="group" aria-label="move ${L} to">${[1,2,3,4,5,6,7].map(i=>`<button class="btn sm" data-a="moveto" data-k="${K}" data-v="${dayIso(s,i)}">${dayLbl(s,i)}</button>`).join("")}</div>`:""}</div>`}
  if(r.kind==="count"){const c=s.cnt[r.k]||0,show=Math.min(r.n,12);
   h+=`<div class="sub ctr"><button class="ib cb" data-a="cdec" data-k="${K}" aria-label="one less: ${L}"${c?"":" disabled"}>−</button><span class="drops" aria-hidden="true">${[...Array(show)].map((_,j)=>`<i${j<Math.round(c*show/r.n)?' class="f"':""}></i>`).join("")}</span><button class="ib cb" data-a="cinc" data-k="${K}" aria-label="one more: ${L}">+</button><span class="cv" role="status">${c} of ${r.n} ${esc(r.unit)}</span></div>`}
@@ -242,20 +236,20 @@ function rowSub(s,r){if(away(s,r))return "";let h="";const L=esc(r.l),K=esc(r.k)
   h+=`<div class="sub ctr"><button class="ib cb" data-a="paw" data-k="${K}" data-i="${c-1}" aria-label="one less outing: ${L}"${c?"":" disabled"}>−</button><span class="drops" aria-hidden="true">${[0,1,2,3].map(j=>`<i${j<c?' class="f"':""}></i>`).join("")}</span><button class="ib cb" data-a="paw" data-k="${K}" data-i="${c}" aria-label="one more outing: ${L}"${c<4?"":" disabled"}>+</button><span class="cv" role="status">${c} of 4 outings${r.shared&&by.length?" · "+pawWho(s,by):""}</span></div>`}
  if(r.kind==="list"&&s.exp[r.k]){const IT=LI(s,r);
   h+=`<div class="sub lis" role="group" aria-label="items for ${L}">${IT.map((x,j)=>`<div class="it${x.on?" on":""}"><button class="ibx" data-a="item" data-k="${K}" data-i="${esc(x.id)}" aria-pressed="${!!x.on}" aria-label="${esc(x.l)}"><i>${CKS}</i></button><input class="iin" data-a="iname" data-k="${K}" data-i="${esc(x.id)}" value="${esc(x.l)}" maxlength="40" aria-label="rename item ${j+1}"><button class="ib ix" data-a="irm" data-k="${K}" data-i="${esc(x.id)}" aria-label="remove ${esc(x.l)}">${ic("x")}</button></div>`).join("")}
-  <form class="iadd" data-f="iadd" data-k="${K}"><input name="l" maxlength="40" placeholder="add an item" aria-label="add an item to ${L}"><button class="ib" type="submit" aria-label="add the item">${ic("plus")}</button></form><p class="cap">Changes here are for today. Edit plan keeps the usual list.</p></div>`}
+  <form class="iadd" data-f="iadd" data-k="${K}"><input name="l" maxlength="40" placeholder="add an item" aria-label="add an item to ${L}"><button class="ib" type="submit" aria-label="add the item">${ic("plus")}</button></form><p class="cap">Changes here are for ${s.isToday?"today":"this day"}. Edit plan keeps the usual list.</p></div>`}
  if(s.nopen===r.k){const ls=(r.links||[]).map(safeUrl).filter(Boolean);
   h+=`<div class="sub np">${r.note?`<p class="nn">${esc(r.note)}</p>`:""}${ls.length?`<ul>${ls.map(u=>`<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic("link")}${esc(linkLabel(u))}</a></li>`).join("")}</ul>`:""}</div>`}
  return h}
 const toastV=s=>`<div class="toast" role="status"${s.toast?"":" hidden"}>${REV}<span>rev: ${esc(s.toast&&s.toast.m)}</span>${s.toast&&s.toast.undo?'<button class="lk" data-a="undo">undo</button>':""}</div>`;
-const addV=s=>s.addOpen?`<form class="addf" data-f="add"><label>what<input name="l" data-a="adddraft" maxlength="40" required placeholder="e.g. water the plants" value="${esc(s.addDraft)}"></label><label><span>time (optional)</span><input name="t" maxlength="12" placeholder="e.g. 6:00"></label><div class="btns"><button class="btn pri" type="submit">${ic("plus")}add for today</button><button class="btn" type="button" data-a="addx">cancel</button></div><p class="cap" style="margin:0">Only today. To have it every day, use edit plan.</p></form>`:`<button class="add" data-a="add">${ic("plus")}add for today</button>`;
+const addV=s=>s.addOpen?`<form class="addf" data-f="add"><label>what<input name="l" data-a="adddraft" maxlength="40" required placeholder="e.g. water the plants" value="${esc(s.addDraft)}"></label><label><span>time (optional)</span><input name="t" maxlength="12" placeholder="e.g. 6:00"></label><div class="btns"><button class="btn pri" type="submit">${ic("plus")}add for ${dayName(s)}</button><button class="btn" type="button" data-a="addx">cancel</button></div><p class="cap" style="margin:0">${s.isToday?"Only today":"Only this day"}. To have it every day, use edit plan.</p></form>`:`<button class="add" data-a="add">${ic("plus")}add for ${dayName(s)}</button>`;
 function planV(s){const R=rows(s),lf=left(s);
  return `<div class="secth"><p>// parts list · ${s.isToday?"today's plan":"the plan"}</p><span>${R.length} items · ${lf?lf+" to go":"all done"} · <button class="lk" data-a="go" data-k="edit">edit plan</button></span></div>
  <p class="hint">The clock starts a focus timer; ⋯ skips a row or moves it to another day.</p>
  <div class="bomh" aria-hidden="true"><span>item</span><span>time</span><span>description</span><span>status</span></div>
  <ul class="items">${R.map((r,i)=>`<li class="${rcls(s,r)}"><span class="bal" aria-hidden="true">${i+1}</span><span class="tm">${esc(r.t)}</span><span class="tx">${rowTx(s,r)}</span><span class="c">${ctl(s,r)}</span>${rowSub(s,r)}</li>`).join("")}</ul>${addV(s)}`}
 // one line per row still open yesterday; with more than one, the buttons above them do all at once
-const ydBtns=(k,l)=>`<span class="btns"><button class="btn sm" data-a="ydo"${k?` data-k="${esc(k)}"`:""}${l?` aria-label="${l} got done"`:""}>${ic("check")}${k?"it got done":"all got done"}</button><button class="btn sm" data-a="ydc"${k?` data-k="${esc(k)}"`:""}${l?` aria-label="carry ${l} to today"`:""}>${ic("move")}${k?"carry to today":"carry all to today"}</button></span>`;
-const ydV=s=>s.yd?`<div class="yd"><button class="lk" data-a="ydopen" aria-expanded="${!!s.ydOpen}">yesterday: ${s.yd} left · fill in</button>${s.ydOpen?`<div class="ydp" role="group" aria-label="left from yesterday">${s.yd>1?ydBtns():""}${s.ydRows.map(r=>`<span>${esc(s.ydLbl)} · <b>${esc(r.l)}</b> is not ticked</span>${ydBtns(r.k,s.yd>1?esc(r.l):"")}`).join("")}</div>`:""}</div>`:`<p class="yd cap">yesterday: all filled in</p>`;
+const ydBtns=(s,k,l)=>`<span class="btns"><button class="btn sm" data-a="ydo"${k?` data-k="${esc(k)}"`:""}${l?` aria-label="${l} got done"`:""}>${ic("check")}${k?"it got done":"all got done"}</button><button class="btn sm" data-a="ydc"${k?` data-k="${esc(k)}"`:""}${l?` aria-label="carry ${l} to ${dayName(s)}"`:""}>${ic("move")}${k?"carry to "+dayName(s):"carry all to "+dayName(s)}</button></span>`;
+const ydV=s=>s.yd?`<div class="yd"><button class="lk" data-a="ydopen" aria-expanded="${!!s.ydOpen}">yesterday: ${s.yd} left · fill in</button>${s.ydOpen?`<div class="ydp" role="group" aria-label="left from yesterday">${s.yd>1?ydBtns(s):""}${s.ydRows.map(r=>`<span>${esc(s.ydLbl)} · <b>${esc(r.l)}</b> is not ticked</span>${ydBtns(s,r.k,s.yd>1?esc(r.l):"")}`).join("")}</div>`:""}</div>`:`<p class="yd cap">yesterday: nothing left open</p>`;
 const typesV=s=>`<div class="types" role="group" aria-label="Kind of day"><span class="lab">${s.isToday?"today is":"the day was"}</span>${s.kinds.map(([v,l],i)=>`<button class="ty" data-a="type" data-k="${esc(v)}" aria-pressed="${s.type===v}"><b aria-hidden="true">${String.fromCharCode(65+i%26)}</b>${esc(l)}</button>`).join("")}</div>`;
 const moodV=s=>`<div class="mrow" role="group" aria-label="mood today"><span class="lab">mood</span>${MOODS.map((m,i)=>`<button class="mb" data-a="mood" data-k="${i+1}" aria-pressed="${s.mood===i+1}" aria-label="mood: ${m}">${moodFace(i)}</button>`).join("")}</div>
  <div class="mrow" role="group" aria-label="energy today"><span class="lab">energy</span>${ENERGY.map((m,i)=>`<button class="mb e" data-a="energy" data-k="${i+1}" aria-pressed="${s.energy===i+1}" aria-label="energy: ${m}">${batt(i)}</button>`).join("")}</div>
@@ -269,7 +263,7 @@ function wakeS(s){const base=112,W=s.WAKE,goal=s.wakeGoal,ok=v=>goal!=null&&v<=g
  g+=`<text x="6" y="${base+26}">${short(dayIso(s,-13))}</text><text x="300" y="${base+26}" text-anchor="end">${s.isToday?"today":short(s.date)}</text>`;
  return `<svg viewBox="0 0 306 142" role="img" aria-label="Wake time, last 14 days; taller is earlier${goal!=null?`; ${W.filter(ok).length} of ${W.filter(v=>v!=null).length} on time`:""}">${g}</svg>`}
 const dimBar=(n,max,unit)=>{const x1=6+196*Math.min(n,max)/max;return `<svg viewBox="0 0 300 22" aria-hidden="true"><path class="th" d="M6 16H202"/>${[...Array(15)].map((_,i)=>`<path class="th" d="M${6+i*14} 13v6"/>`).join("")}${n?`<path class="ac" d="M6 9H${n1(x1)}"/>${arrow(6,9,1,"acf")}${arrow(x1,9,-1,"acf")}`:""}<text x="${n1(x1+6)}" y="12">${n}${unit}</text></svg>`};
-function streaksV(s){const wp=s.weekP,wm=wp.filter(w=>w.mood),avgM=wm.length?Math.round(wm.reduce((a,w)=>a+w.mood,0)/wm.length):0,we=wp.filter(w=>w.energy),avgE=we.length?(we.reduce((a,w)=>a+w.energy,0)/we.length).toFixed(1):"–";
+function streaksV(s){const wp=s.weekP,avgM=s.moodAvg,avgE=s.energyAvg;
  const C=rows(s).filter(r=>r.kind==="count");
  return `${head("detail · streaks and goals","scale 14 days","c")}
   ${s.streakL.map(([l,n])=>`<div class="dim"><span>${esc(l)}</span>${dimBar(n,14," d in a row")}</div>`).join("")}
@@ -283,14 +277,14 @@ const monthV=s=>{const mn=s.mtxt.split(" ")[0],m0=s.date.slice(0,8);return `<div
  <p class="cap">denser hatch = more done</p>`};
 const noteV=s=>`<textarea class="note" data-a="note" maxlength="280" aria-label="one line about ${s.isToday?"today":"the day"}" placeholder="How did ${s.isToday?"today":"the day"} go?">${esc(s.note)}</textarea>`;
 /* ---------------- the day, as a sheet ---------------- */
-const pillsV=s=>{const wk=tOf(s,"wake"),bd=tOf(s,"bed");return wk||bd?`<p class="pills">${wk?`<span class="pill${s.ticks.wake?" on":""}">wake ${esc(wk)}</span>`:""}${bd?`<span class="pill${s.ticks.bed?" on":""}">bed by ${esc(bd)}</span>`:""}</p>`:""};
+const pillsV=s=>{const wk=tOf(s,"wake"),bd=tOf(s,"bed");return wk||bd?`<p class="pills">${wk?`<span class="pill${s.ticks[rowOf(s,"wake").k]?" on":""}">wake ${esc(wk)}</span>`:""}${bd?`<span class="pill${s.ticks[rowOf(s,"bed").k]?" on":""}">bed by ${esc(bd)}</span>`:""}</p>`:""};
 function dayView(s,nw){const p=prog(s),{have,need}=cnt(s),hi=`Good ${s.part}, ${esc(s.name)}`;
  return `<div class="day"><div class="dsheet">
  <div class="zt" aria-hidden="true">${[1,2,3,4,5,6].map(i=>`<span>${i}</span>`).join("")}</div><div class="zs" aria-hidden="true">${[..."ABCDE"].map(i=>`<span>${i}</span>`).join("")}</div>
  <div class="bk hd">${topBar(s,"day")}</div>
  <div class="bk tt"><div class="hello"><p class="date">${dateTxt(s)}</p><h3 class="hi">${hi}</h3>${pillsV(s)}${ydV(s)}</div>
   <div class="ttr"><nav class="dnav" aria-label="Day">${nav(s)}</nav><p class="pct"><b>${p}%</b><span>done · ${have} of ${need}</span></p>${typesV(s)}</div></div>
- <figure class="bk el park">${head("elevation · the day's walk","1 tile = 1 task","a")}${park(s,nw?400:800,nw?"ph":"desk")}<figcaption><span>1 brown pup · 2 white pup</span><span>tick a task and they walk one tile</span></figcaption></figure>
+ <figure class="bk el park">${head("elevation · the day's walk","1 tile = 1 row","a")}${park(s,nw?400:800,nw?"ph":"desk")}<figcaption><span>1 brown pup · 2 white pup</span><span>tick a row and they walk one tile</span></figcaption></figure>
  <section class="bk bo planbox" aria-label="${s.isToday?"today's plan":"the plan"}">${planV(s)}</section>
  <section class="bk md moodc" aria-label="mood and energy">${head(s.isToday?"how's today?":"how was the day?","one tap a day","b")}${moodV(s)}</section>
  <section class="bk de" aria-label="streaks">${streaksV(s)}</section>
@@ -303,9 +297,8 @@ function dayView(s,nw){const p=prog(s),{have,need}=cnt(s),hi=`Good ${s.part}, ${
   <div class="w"><span class="k">issue</span>${syncTxt(s)}</div><div class="w">${backupBtns}</div></div>
  </div></div>`}
 // every other screen sits on one drawing sheet with a title block
-const page=(s,cur,inner,sheetNo)=>`<div class="pgw"><div class="dsheet one"><div class="bk">${topBar(s,cur)}</div><div class="bk">${inner}</div><div class="tbk" role="group" aria-label="title block"><div><span class="k">project</span>${brandN(s)}/day_</div><div><span class="k">drawn by</span>${esc(s.name)}</div><div><span class="k">sheet</span>${sheetNo} of 4</div><div><span class="k">status</span>${s.sync.live==="on"?"in sync":"offline"}</div></div></div></div>`;
+const page=(s,cur,inner,sheetNo)=>`<div class="pgw"><div class="dsheet one"><div class="bk">${topBar(s,cur)}</div><div class="bk">${inner}</div><div class="tbk" role="group" aria-label="title block"><div><span class="k">project</span>${brandN(s)}/day_</div><div><span class="k">drawn by</span>${esc(s.name)}</div><div><span class="k">sheet</span>${sheetNo} of 4</div><div><span class="k">status</span>${s.sync.live==="on"?"in sync":s.sync.live==="busy"?"server busy":"offline"}</div></div></div></div>`;
 /* focus timer */
-const flen=(s,t)=>t&&t.len||s.flen; // a timed task brings its own length
 const frOf=(s,t)=>{const tot=(t.phase==="break"?s.blen:flen(s,t))*60;return t.phase==="focus"||t.phase==="break"?1-t.left/tot:1};
 function ringV(s,t){const on=Math.round(frOf(s,t)*60);let g="";
  for(let i=0;i<60;i++){const a=i/60*TAU-Math.PI/2,c=Math.cos(a),sn=Math.sin(a),r0=i%5?51:46;
@@ -328,8 +321,6 @@ export function tick(root,s){const t=s.timer;
 const restoreV=s=>{if(!s.restore)return "";const d=s.restore.doc,R=d.rows||{},ks=[...new Set([...(d.order||[]).filter(k=>R[k]),...Object.keys(R)])],nd=Object.keys(d.days||{}).length;
  return `<section class="over" id="restore" aria-label="restore backup"><p class="ohd"><b>f</b> · revision · restore</p><h4 class="hi2" style="font-size:22px">Restore this backup?</h4><p style="margin-top:8px">Backup from <b class="bw">${esc(s.restore.when)}</b>: ${ks.length} plan row${ks.length===1?"":"s"}, ${nd} day${nd===1?"":"s"}.</p><p class="cap">Rows: ${ks.slice(0,4).map(k=>`“${esc(R[k].l)}”`).join(", ")}${ks.length>4?" …":""}</p><p class="cap">It replaces your plan and every day saved here, then syncs. You can undo straight after.</p><div class="btns" style="margin-top:10px"><button class="btn pri" data-a="rstok">restore</button><button class="btn" data-a="rstx">cancel</button></div></section>`};
 /* ---------------- 5 · year ---------------- */
-const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const lvl=p=>p<=0?0:p<40?1:p<70?2:p<100?3:4;
 function yearView(s){const Y=s.yearOf,HAB=s.HAB,h=s.habit,hi=HAB.findIndex(x=>x[0]===h),yr=s.year;
  let grid=`<span></span>`;for(let d=1;d<=31;d++)grid+=`<span class="dl" aria-hidden="true">${d%5===1||d===31?d:""}</span>`;
  const by={};Y.forEach(e=>by[e.m*100+e.d]=e);
@@ -344,31 +335,28 @@ function yearView(s){const Y=s.yearOf,HAB=s.HAB,h=s.habit,hi=HAB.findIndex(x=>x[
  <div class="yg"><section aria-label="year heatmap"><div class="heat" role="img" aria-label="${yr}, ${label}; ${n} days tracked">${grid}</div>
   <p class="hleg">${hi<0?`less <i></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> more · outlined = not tracked or still to come`:`<i class="h4"></i> done <i></i> missed · outlined = not due, not tracked or still to come`}</p></section>
  <section aria-label="year stats">${head(hi<0?"the year so far":HN,yr)}<dl class="kv">${hi<0?`<div><dt>days tracked</dt><dd>${n}</dd></div><div><dt>average done</dt><dd>${S.avg}%</dd></div><div><dt>perfect days</dt><dd>${S.perfect}</dd></div><div><dt>best run of 80%+ days</dt><dd>${S.best}</dd></div>`
-  :`<div><dt>done</dt><dd>${S.done} of ${S.due} days</dd></div><div><dt>this year</dt><dd>${S.pct}%</dd></div><div><dt>best streak</dt><dd>${S.best} days</dd></div><div><dt>current streak</dt><dd>${S.cur} days</dd></div>${HAB[hi][2]?`<div><dt>average a day</dt><dd>${S.avgV.toFixed(1)} ${esc(HAB[hi][4]||"")}</dd></div>`:""}`}
+  :`<div><dt>done</dt><dd>${S.done} of ${S.due} days</dd></div><div><dt>this year</dt><dd>${S.pct}%</dd></div><div><dt>best streak</dt><dd>${S.best} days</dd></div><div><dt>current streak</dt><dd>${s.curOf(h)} days</dd></div>${HAB[hi][2]?`<div><dt>average a day</dt><dd>${S.avgV.toFixed(1)} ${esc(HAB[hi][4]||"")}</dd></div>`:""}`}
   <div><dt>average mood</dt><dd>${S.mood?MOODS[S.mood-1]:"–"}</dd></div><div><dt>average energy</dt><dd>${S.energy} of 5</dd></div></dl>
-  <p class="cap">The CSV has one line a day: date, done %, each habit (1 done, 0 not), the amounts for counters, lists and timed tasks, mood and energy. Names and notes stay out of it.</p></section></div>`,1)}
+  <p class="cap">The CSV has one line a day: date, done %, each habit (1 done, 0 not), the amounts for counters, lists and timed rows, mood and energy. Names and notes stay out of it.</p></section></div>`,1)}
 /* ---------------- 6 · edit plan: one line per row, one editor at a time ---------------- */
 const KT=[["tick","tick","tick"],["list","list","list"],["count","counter","count"],["timed","timed","timer"],["opt","optional","opt"],["info","no tick","info"]];
 const KTD=[...KT,["dogs","4 outings","count"]]; // the shared dogs row: offered only on a row that is one
 const kic=k=>`<span class="kic" aria-hidden="true">${ic((KTD.find(x=>x[0]===k)||KT[0])[2])}</span>`;
 const BX=`<span class="bx">${CKS}</span>`;
-const daysTxt=d=>{const j=(d||ALL).join("");return j==="0123456"?"every day":j==="01234"?"Mon–Fri":j==="56"?"weekends":(d||ALL).map(x=>DAYN[x].slice(0,2)).join(" ")};
 // every kind of day a row can be limited to: the profile's own list, or the built-in weekday and weekend kinds
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-const typesAll=s=>same(s.kinds,KINDS0.wd)||same(s.kinds,KINDS0.we)?[...KINDS0.wd,...KINDS0.we.filter(x=>!KINDS0.wd.some(y=>y[0]===x[0]))]:s.kinds;
 function chipsOf(s,r){const c=[],lk=(r.links||[]).length,ty=r.types||[];
  if(r.kind==="list")c.push(`${(r.items||[]).length} items`);if(r.kind==="count")c.push(`${r.n} ${esc(r.unit)}`);if(r.kind==="timed")c.push(`${r.min} min`);if(r.kind==="dogs")c.push("4 outings");
  if(r.kind==="opt")c.push("optional");if(r.kind==="info")c.push("no tick");
  if(counted(r)&&r.streak)c.push("streak");if(counted(r)&&r.goal)c.push(`${r.goal}/week`);
- const d=daysTxt(r.days);if(d!=="every day")c.push(d);if(ty.length)c.push(esc(typesAll(s).filter(x=>ty.includes(x[0])).map(x=>x[1]).join(" / ")||"some days"));
+ const d=daysTxt(r.days);if(d!=="every day")c.push(d);if(ty.length)c.push(esc(s.types.filter(x=>ty.includes(x[0])).map(x=>x[1]).join(" / ")||"some days"));
  if(r.note)c.push("note");if(lk)c.push(lk+" link"+(lk>1?"s":""));
  return c.map(x=>`<i class="ch">${x}</i>`).join("")+(r.shared?'<i class="ch sh">shared</i>':"")}
 const step=(a,k,lab,val,dec,inc)=>`<div class="stp2"><span class="lab">${lab}</span><button class="ib sb" data-a="${a}" data-k="${k}" data-v="-1" aria-label="less: ${lab}"${dec?"":" disabled"}>−</button><b>${val}</b><button class="ib sb" data-a="${a}" data-k="${k}" data-v="1" aria-label="more: ${lab}"${inc?"":" disabled"}>+</button></div>`;
-function editor(s,r,inline){const k=esc(r.k),L=esc(r.l),d=r.days||ALL,dj=d.join(""),lk=r.links||[],ty=r.types||[],TY=typesAll(s);
+function editor(s,r,inline){const k=esc(r.k),L=esc(r.l),d=r.days||ALL,dj=d.join(""),lk=r.links||[],ty=r.types||[],TY=s.types;
  const spec=r.kind==="list"?`<p class="gl">usual items · each day starts with these</p><div class="tpl">${(r.items||[]).map((x,j)=>`<div class="row"><input data-a="eitem" data-k="${k}" data-i="${j}" value="${esc(x)}" maxlength="40" aria-label="item ${j+1}"><button class="ib" data-a="eirm" data-k="${k}" data-i="${j}" aria-label="remove ${esc(x)}">${ic("x")}</button></div>`).join("")}
    <form class="row" data-f="eiadd" data-k="${k}"><input name="l" maxlength="40" placeholder="add an item" aria-label="add a usual item"><button class="ib" type="submit" aria-label="add the item">${ic("plus")}</button></form></div>`
   :r.kind==="count"?`${step("egn",k,"goal",`${r.n} a day`,r.n>1,r.n<30)}<label class="fld">counting<input data-a="ef" data-k="${k}" data-v="unit" maxlength="16" value="${esc(r.unit)}" placeholder="e.g. glasses"></label>`
-  :r.kind==="timed"?`${step("emin",k,"length",`${r.min} min`,r.min>5,r.min<120)}<p class="cap" style="margin:0">The ▶ button runs the timer; the task ticks itself when it ends.</p>`:"";
+  :r.kind==="timed"?`${step("emin",k,"length",`${r.min} min`,r.min>5,r.min<120)}<p class="cap" style="margin:0">The ▶ button runs the timer; the row ticks itself when it ends.</p>`:"";
  return `<div class="edb">${inline?"":`<div class="edh"><h4>${L||"new row"}</h4><button class="ib" data-a="esave" data-k="${k}" aria-label="close the editor">${ic("x")}</button></div>`}
  <div class="eg1"><label class="fld">name<input data-a="ef" data-k="${k}" data-v="l" maxlength="40" required value="${L}"></label><label class="fld">time<input data-a="ef" data-k="${k}" data-v="t" maxlength="12" value="${esc(r.t)}" placeholder="any time"></label></div>
  <section class="grp" aria-label="type"><h5 class="gl">type</h5><div class="kinds" role="group" aria-label="type of ${L}">${(r.kind==="dogs"?KTD:KT).map(([v,l])=>`<button class="kb" data-a="etype" data-k="${k}" data-v="${v}" aria-pressed="${r.kind===v}">${kic(v)}${l}</button>`).join("")}</div>${spec}</section>
@@ -388,7 +376,7 @@ function erow(s,r,nw){const ed=s.editing===r.k,L=esc(r.l),K=esc(r.k);
  <button class="eopen" data-a="edit" data-k="${K}" aria-expanded="${ed}" aria-label="edit ${L}"><span class="tm">${esc(r.t)||"any time"}</span>${kic(r.kind)}<span class="l">${L}</span><span class="chs">${chipsOf(s,r)}</span><span class="pen" aria-hidden="true">${ic("pen")}</span></button>
  ${ed&&nw?`<div class="ed">${editor(s,r,1)}</div>`:""}</li>`}
 function editView(s,nw){const cur=s.plan.find(r=>r.k===s.editing);
- return page(s,"edit",`<div class="eh"><h3 class="hi2">Edit plan</h3><p class="hint" style="margin:0">Tap a row to change it. Drag the dots to move it. Changes apply from today${s.other?`; a row shared with ${esc(s.other.name)} shows on both plans`:""}.</p>
+ return page(s,"edit",`<div class="eh"><h3 class="hi2">Edit plan</h3><p class="hint" style="margin:0">Tap a row to change it. Drag the dots to move it. Changes show on every day, past days too. Done % for days more than a week old stays as it was.${s.other?` A row shared with ${esc(s.other.name)} shows on both plans.`:""}</p>
  <div class="btns"><button class="btn pri" data-a="go" data-k="day">${ic("check")}back to today</button><button class="btn" data-a="reset">${ic("reset")}reset to the starter plan</button></div></div>
  <div class="eg"><div><ol class="elist">${s.plan.map(r=>erow(s,r,nw)).join("")}</ol><button class="add" data-a="newrow">${ic("plus")}add a row</button></div>
  ${nw?"":`<aside class="eside" aria-label="row editor">${cur?editor(s,cur):`<div class="eempty">${pupPair("pkp")}<p style="margin:0">Pick a row on the left to change it.</p></div>`}</aside>`}</div>`,2)}
@@ -413,7 +401,7 @@ const qrPanel=s=>{const q=s.pairLink;return `<section class="qrp" aria-label="pa
  :`<p class="ohd" style="margin:0">// scan on the new device</p>${s.qr?`<svg class="qr" viewBox="0 0 ${+s.qr.size} ${+s.qr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the pairing link"><path fill="#0e0e0e" d="${esc(s.qr.d)}"/></svg>`:""}<p class="code" id="link">${esc(q.link)}</p><p style="margin:0">for ${esc(s.name)} · works once · runs out in <b class="qrc">${mmss(q.left)}</b></p><div class="btns" style="justify-content:center"><button class="btn pri" data-a="qrcopy">${ic("copy")}copy link</button><button class="btn" data-a="qrx">cancel link</button></div><p class="cap" style="margin:0">Anyone with the link can pair once, so send it only to the device you mean.</p>`}</section>`};
 const devView=s=>page(s,"devices",`<h3 class="hi2">My devices</h3>
  <p class="hint" style="margin:4px 0 0">Devices that can open ${esc(s.name)}'s day. You only see and remove your own${s.other?`; ${esc(s.other.name)} manages theirs`:""}. Removing a device signs it out at once.</p>
- ${s.devices?`<ul class="devs" id="devices">${s.devices.map(d=>{const D=esc(d.id);return `<li data-id="${D}"><span class="dic">${ic(I[d.kind]?d.kind:"laptop")}</span><span><b>${esc(d.name)}</b>${d.me?'<em class="tag shr">this device</em>':""}<small>last seen ${esc(d.seen)} · paired ${esc(d.paired)}</small></span><span class="c">${s.rm===d.id?`<span class="cf">${d.me?"Sign out here?":"Remove it?"} It needs a new pairing link to get back in. <button class="btn dng sm" data-a="rmok" data-k="${D}">${d.me?"sign out":"remove"}</button><button class="btn sm" data-a="rmx" data-k="${D}">keep</button></span>`:`<button class="btn sm" data-a="rmdev" data-k="${D}" aria-label="${d.me?"sign out this device":"remove "+esc(d.name)}">${d.me?"sign out":"remove"}</button>`}</span></li>`}).join("")}</ul>`:`<p class="cap" role="status">loading the list…</p>`}
+ ${s.devices?`<ul class="devs" id="devices">${s.devices.map(d=>{const D=esc(d.id);return `<li data-id="${D}"><span class="dic">${ic(I[d.kind]?d.kind:"laptop")}</span><span><b>${esc(d.name)}</b>${d.me?'<em class="tag shr">this device</em>':""}<small>last seen ${esc(d.seen)} · paired ${esc(d.paired)}</small></span><span class="c">${s.rm===d.id?`<span class="cf">${d.me?"Sign out here?":"Remove it?"} It needs a new pairing link to get back in. <button class="btn dng sm" data-a="rmok" data-k="${D}">${d.me?"sign out":"remove"}</button><button class="btn sm" data-a="rmx" data-k="${D}">keep</button></span>`:`<button class="btn sm" data-a="rmdev" data-k="${D}" aria-label="${d.me?"sign out this device":"remove "+esc(d.name)}">${d.me?"sign out":"remove"}</button>`}</span></li>`}).join("")}</ul>`:`<p class="cap" role="status">${s.devices===false?"Can't load your devices. Check your connection; the list loads when you're back online.":"loading the list…"}</p>`}
  ${s.pairLink?qrPanel(s):`<button class="add" data-a="qr">${ic("plus")}pair a new device</button>`}`,3);
 /* ---------------- one app frame ---------------- */
 export function render(s,nw){const v=s.view;
