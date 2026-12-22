@@ -217,9 +217,10 @@ async function poll() {
       const j = await r.json();
       if (g === gen && !flushing) {
         server = j;
-        const before = JSON.stringify([st.me, st.shared]);
+        // only a real change repaints: a new rev alone (the answer to our own patch) would cut running animations short
+        const docs = () => JSON.stringify([{...st.me, rev: 0}, {...st.shared, rev: 0}]), before = docs();
         rebuild();
-        if (JSON.stringify([st.me, st.shared]) !== before) { live = "on"; paint(); }
+        if (docs() !== before) { live = "on"; paint(); }
       } else if (!flushing) again = true;  // a patch landed meanwhile, so this answer may predate it (a running flush polls when done)
     } else if (r.status !== 204) throw new Error(String(r.status));
     setLive("on");
@@ -311,7 +312,8 @@ function commit(next, repaint = true) {
   const p = {}, m = diff(st.me, next.me), sh = diff(st.shared || {}, next.shared || {});
   if (Object.keys(m).length) p.me = m;
   if (Object.keys(sh).length) p.shared = sh;
-  if (p.me || p.shared) { queue = queuePatch(queue, p); waiting++; saveQueue(); }
+  // queue[0] is on its way while a flush runs: fold only into patches not sent yet, or the change is lost
+  if (p.me || p.shared) { queue = flushing && queue.length === 1 ? [...queue, p] : queuePatch(queue, p); waiting++; saveQueue(); }
   const was = st;
   st = next;
   if (JSON.stringify(next.ui.timer) !== JSON.stringify(was.ui.timer)) lsSet(key(P.id, "timer"), next.ui.timer);
