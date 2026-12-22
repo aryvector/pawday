@@ -446,7 +446,7 @@ test("C37 reset to the starter plan: own rows from the profile, shared rows kept
 });
 
 test("C38 theme: set, toggle, invalid value toggles, unchanged value is a no-op",()=>{
- let st=run(mk(),{a:"look",k:"theme",v:"light"});assert.equal(st.me.prefs.theme,"light");assert.equal(V(st).theme,"light");
+ let st=run(mk(),{a:"theme",v:"light"});assert.equal(st.me.prefs.theme,"light");assert.equal(V(st).theme,"light");
  st=run(st,{a:"theme"});assert.equal(st.me.prefs.theme,"dark");
  assert.equal(run(st,{a:"theme",v:"dark"}),st);
  assert.equal(run(st,{a:"theme",v:"<x>"}).me.prefs.theme,"light");
@@ -761,4 +761,13 @@ test("C63 toasts name the day on screen when it is not today, and the row that w
  assert.equal(C.dayName(V(p)),"Wed 9");assert.equal(C.dayName(V(mk())),"today");
  const f=mk({date:y});for(let i=0;i<30;i++)f.me.days[y]={...f.me.days[y],extra:{...(f.me.days[y]||{}).extra,["x"+i]:row("x")}};
  assert.equal(V(run(f,{a:"addrow",l:"One more"})).toast.m,"Wed 9 is full: 30 extra rows at most");
+});
+
+test("C64 shared view helpers: kinds of day each once, week averages, dropped action names",()=>{
+ assert.deepEqual(C.typesOf(A).map(x=>x[0]),["home","office","office-full","out-half","out-all"]);
+ const P2={...A,dayTypes:[{id:"x",label:"X"},{id:"y",label:"Y"}]};assert.deepEqual(C.typesOf(P2),[["x","X"],["y","Y"]]);assert.deepEqual(V({...mk(),profile:P2}).types,C.typesOf(P2));
+ const st=mk();st.me.days["2026-12-07"]={mood:4,energy:3};st.me.days["2026-12-08"]={mood:1,energy:4};
+ const s=V(st);assert.equal(s.moodAvg,3);assert.equal(s.energyAvg,"3.5");assert.equal(V(mk()).moodAvg,0);assert.equal(V(mk()).energyAvg,"–");
+ const m=mk();assert.equal(act(m,{a:"look",now:NOW}),m);
+ assert.deepEqual([C.round1(2.345),C.mmss(125),C.daysTxt([5,6]),C.lvl(70),C.mIso({date:T0},1)],["2.3","2:05","weekends",3,"2027-01-01"]);
 });

@@ -16,14 +16,15 @@
 // VIEW STATE `s` = buildView(me, shared, profile, date, now); viewOf(st, now) adds the UI state on top.
 // Sample constants and helpers become fields of the same shape (view edit: `weekP(s)` -> `s.weekP`, `TDN(s)` -> `s.dom`).
 //   me, name, other:{id,name}|null, people, style, theme ("dark"|"light"), flen, blen, hasLog, today, isToday, part (morning|afternoon|evening)
-//   date, wd (0=Mon), wkend 0|1, dom (day of month), dateTxt ("Thursday 10 December"), type, kinds:[[value,label]]
+//   date, wd (0=Mon), wkend 0|1, dom (day of month), dateTxt ("Thursday 10 December"), type, kinds:[[value,label]],
+//   types:[[value,label]] (every kind a row can be limited to, typesOf)
 //   plan:[row+{k, shared?:1, now?:1}]   the whole plan in order, own and shared rows (edit plan lists it; rows(s) filters it)
 //   extra:[row+{k, from?:"Tue 9", fromDate?, today?:1}]
 //   ticks:{k:1}, by:{k:otherUserId}, cnt:{k:n}, lst:{k:[{id,l,on,o}]}, paws:{k:n}, pawBy:{k:[userId]}, skip:{k:1},
 //   moved:{k:"Fri 11"} (label), movedTo:{k:date}, mood, energy, note, wakeAt "HH:MM"|"", walkMin
 //   yd (open rows yesterday), ydRows:[{k,l}], ydDate, ydLbl
 //   streakL:[[l,days]], goalL:[[l,done,goal]]          (sample streakL(s), goalL(s))
-//   weekP:[{d,n,iso,cur,past,p,up,walk,note,mood,energy}] Mon..Sun   (sample weekP(s))
+//   weekP:[{d,n,iso,cur,past,p,up,walk,note,mood,energy}] Mon..Sun   (sample weekP(s)), moodAvg (0 none), energyAvg ("3.5"|"–")
 //   mdays:[pct per day of month], mlead (weekday of the 1st), mtxt ("December 2026")   (sample mdays(s))
 //   WAKE:[14 x minutes|null ending at date], WAVG "h:mm"|"–", wakeGoal minutes|null, walkWeek (minutes)
 //   HAB:[[k, l, csvColumn?, full?, unit?]], yearOf:[{iso,m,d,hb:{k:1|0},v:{k:n},pct,mood,energy,td}], year
@@ -82,6 +83,15 @@ export const dayLbl=(s,i)=>lbl(addDays(s.date,i));
 export const dayIso=(s,i)=>addDays(s.date,i);
 export const dayName=s=>s.isToday?"today":lbl(s.date); // the day on screen, for "add for today" / "add for Tue 9"
 
+/* ---------------- text and number helpers both views use ---------------- */
+export const round1=n=>(Math.round(n*10)/10).toString();
+export const mmss=v=>Math.floor(v/60)+":"+String(v%60).padStart(2,"0");
+export const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],MH=["M","T","W","T","F","S","S"];
+export const mIso=(s,n)=>new Date(Date.UTC(+s.date.slice(0,4),+s.date.slice(5,7)-1+n,1)).toISOString().slice(0,10); // the 1st of the month n months away
+export const timerLen=(s,t)=>t&&t.len||s.flen; // a timed row brings its own length
+export const daysTxt=d=>{const j=(d||ALL).join("");return j==="0123456"?"every day":j==="01234"?"Mon–Fri":j==="56"?"weekends":(d||ALL).map(x=>DAYN[x].slice(0,2)).join(" ")};
+export const lvl=p=>p<=0?0:p<40?1:p<70?2:p<100?3:4; // heatmap shade of a done %
+
 /* ---------------- small helpers ---------------- */
 const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const str=(v,n)=>typeof v==="string"?v.slice(0,n):typeof v==="number"?String(v).slice(0,n):"";
@@ -92,7 +102,8 @@ const map=(o,f)=>o[f]||(o[f]={});
 export const newKey=()=>"r"+[...crypto.getRandomValues(new Uint8Array(7))].map(x=>"abcdefghijklmnopqrstuvwxyz0123456789"[x%36]).join("");
 export const hasLog=p=>{const f=p&&p.features;return Array.isArray(f)?f.includes("log"):!!(f&&f.log)};
 const kindsOf=(p,wd)=>{const t=p&&p.dayTypes;return t&&t.length?t.map(x=>[x.id,x.label]):KINDS0[wd>4?"we":"wd"]};
-const typeVals=p=>[...kindsOf(p,0),...kindsOf(p,5)].map(x=>x[0]);
+// every kind of day a row can be limited to: the profile's own, or the built-in weekday and weekend kinds, each id once
+export const typesOf=p=>{const L=[...kindsOf(p,0),...kindsOf(p,5)];return L.filter((x,i)=>L.findIndex(y=>y[0]===x[0])===i)};
 const otherOf=p=>{const o=Object.entries((p&&p.people)||{}).find(([id])=>id!==p.id);return o?{id:o[0],name:o[1]}:null};
 const EXTRA=30,ROWS_ME=100,ROWS_SHARED=50; // server caps
 // a moved or carried copy gets its own key on the new day, so it never clashes with the plan row that is due there too;
@@ -146,7 +157,7 @@ export function weekDone(get,r,date){const mon=addDays(date,-weekday(date));let 
 export function buildView(me,shared,profile,date,now){shared=shared||{};
  const today=isoOf(now),plan=planOf(me,shared),wk=plan.find(r=>role(r,"walk")),cache=new Map(),get=d=>{if(!cache.has(d))cache.set(d,dayOf(me,shared,profile,d,plan));return cache.get(d)};
  const s=get(date),days=Object.keys(me.days||{}).filter(isDate).sort(),first=days[0]&&days[0]<date?days[0]:date,prefs=me.prefs||{},hour=new Date(now).getHours();
- Object.assign(s,{me:profile.id,name:profile.name,other:otherOf(profile),people:profile.people||{},style:profile.style,hasLog:hasLog(profile),
+ Object.assign(s,{me:profile.id,name:profile.name,types:typesOf(profile),other:otherOf(profile),people:profile.people||{},style:profile.style,hasLog:hasLog(profile),
   theme:prefs.theme||(profile.style==="diary"?"light":"dark"),flen:prefs.flen||25,blen:prefs.blen||5,
   today,isToday:date===today,part:hour<12?"morning":hour<18?"afternoon":"evening",dateTxt:`${FULLD[s.wd]} ${s.dom} ${FULLM[+date.slice(5,7)-1]}`});
  if(s.isToday){const m=new Date(now).getHours()*60+new Date(now).getMinutes();
@@ -162,6 +173,8 @@ export function buildView(me,shared,profile,date,now){shared=shared||{};
  s.weekP=DAYN.map((d,i)=>{const iso=addDays(mon,i),x=get(iso),cur=iso===date,past=!cur&&iso<=today,w=mins(x.wakeAt);
   return {d,n:x.dom,iso,cur,past,p:cur||past?dayPct(x,today):0,up:w==null?"–":hhmm(w),walk:wk&&x.ticks[wk.k]?x.walkMin:0,note:x.note,mood:x.mood,energy:x.energy}});
  s.walkWeek=s.weekP.reduce((a,w)=>a+w.walk,0);
+ const wm=s.weekP.filter(w=>w.mood),we=s.weekP.filter(w=>w.energy);
+ s.moodAvg=wm.length?Math.round(wm.reduce((a,w)=>a+w.mood,0)/wm.length):0;s.energyAvg=we.length?(we.reduce((a,w)=>a+w.energy,0)/we.length).toFixed(1):"–";
  const y=+date.slice(0,4),m=+date.slice(5,7),dim=new Date(Date.UTC(y,m,0)).getUTCDate(),m0=date.slice(0,8);
  s.mdays=[...Array(dim)].map((_,i)=>{const iso=m0+pad(i+1);return iso<=today||iso===date?dayPct(get(iso),today):0});
  Object.assign(s,{mlead:weekday(m0+"01"),mtxt:`${FULLM[m-1]} ${y}`});
@@ -335,7 +348,7 @@ export function act(st,a){
   ui.addOpen=0;ui.addDraft="";say(`added for ${dn}`,1);break}
  case "ydo":{const x=yx(),open=ydOpen(x);if(!open.length)return st;open.forEach(q=>setOn(yd,x,q));ui.ydOpen=0;say(k?`${open[0].l} done on ${lbl(yd)}`:"yesterday is filled in",1);break}
  case "ydc":{const x=yx(),open=ydOpen(x);if(!open.length)return st;if(!room(date,open.length)){say(`${dn} is full: ${EXTRA} extra rows at most`);break}open.forEach(q=>move(yd,date,q));ui.ydOpen=0;say(k?`${open[0].l} carried to ${dn}`:`${open.length} carried to ${dn}`,1);break}
- case "theme":case "look":{const cur=pf().theme||(P.style==="diary"?"light":"dark"),v=["dark","light"].includes(a.v)?a.v:cur==="dark"?"light":"dark";if(v===cur)return st;map(me,"prefs").theme=v;break}
+ case "theme":{const cur=pf().theme||(P.style==="diary"?"light":"dark"),v=["dark","light"].includes(a.v)?a.v:cur==="dark"?"light":"dark";if(v===cur)return st;map(me,"prefs").theme=v;break}
  // ui only
  case "lexp":ui.exp[k]=!ui.exp[k];break;
  case "menu":ui.menu=ui.menu===k?null:k;ui.pickDay=0;break;
@@ -379,7 +392,7 @@ export function act(st,a){
  case "edays":if(!dr)return st;dr.days=a.v==="wd"?[0,1,2,3,4]:a.v==="we"?[5,6]:ALL.slice();break;
  case "eday":{const d=+a.v,days=dr&&(dr.days||ALL.slice());if(!dr||!ALL.includes(d))return st;if(days.includes(d)&&days.length===1){say("a row needs at least one day");break}
   dr.days=days.includes(d)?days.filter(x=>x!==d):[...days,d].sort();break}
- case "etypes":{if(!dr||!typeVals(P).includes(a.v))return st;const t=dr.types||[];dr.types=t.includes(a.v)?t.filter(x=>x!==a.v):[...t,a.v];if(!dr.types.length)delete dr.types;break}
+ case "etypes":{if(!dr||!typesOf(P).some(x=>x[0]===a.v))return st;const t=dr.types||[];dr.types=t.includes(a.v)?t.filter(x=>x!==a.v):[...t,a.v];if(!dr.types.length)delete dr.types;break}
  case "eirm":if(!dr||!dr.items||!(+a.i in dr.items))return st;dr.items.splice(+a.i,1);break;
  case "eiadd":{const l=str(a.l,40).trim();if(!dr||!dr.items||!l||dr.items.length>=30)return st;dr.items.push(l);break}
  case "eitem":if(!dr||!dr.items||!(+a.i in dr.items))return st;dr.items[+a.i]=str(a.l,40);break;

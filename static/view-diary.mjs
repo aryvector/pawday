@@ -1,10 +1,9 @@
 // pawday view "diary": the sticker diary with two kawaii cockapoos. Every character is original.
 // Lifted from the approved design sample by script, bound to the s of core.mjs. The interface is at the top of app.mjs.
 import {esc, safeUrl, linkLabel, hhmm, rows, counted, isDone, away, cnt, prog, left, LI, dayLbl, dayIso, yearStats,
-  ALL, DAYN, KINDS0, LK, LT, lyear, lcnt, lgoal, won, nOf, role, tOf, dayName} from "./core.mjs";
+  ALL, DAYN, LK, LT, lyear, lcnt, lgoal, won, nOf, role, tOf, dayName, round1 as f, mmss, MON, MH, mIso, timerLen as flen, daysTxt, lvl} from "./core.mjs";
 
 /* ---------------- drawing helpers ---------------- */
-const f=n=>(Math.round(n*10)/10).toString();
 // scalloped ellipse: n curls around (cx,cy); b = how far each curl bulges; rot in degrees
 function sc(cx,cy,rx,ry,n,b,rot=0){const r=rot*Math.PI/180,P=(a,k)=>{const x=rx*k*Math.cos(a),y=ry*k*Math.sin(a);return f(cx+x*Math.cos(r)-y*Math.sin(r))+" "+f(cy+x*Math.sin(r)+y*Math.cos(r))};
  let d="M"+P(0,1);for(let i=1;i<=n;i++){const a=i*2*Math.PI/n;d+="Q"+P(a-Math.PI/n,1+b)+" "+P(a,1)}return d+"Z"}
@@ -78,10 +77,6 @@ const YS_FRAME=`<path d="${sc(0,0,30,30,12,.12)}" fill="#fff" stroke="#b99fb5" s
 const art=id=>{const s=stk(id);return s.svg?`<g filter="url(#dc)">${s.svg}</g>`:YS_FRAME};
 const sticker=(k,cls="st")=>`<svg class="${cls}" viewBox="-21 -21 42 42" aria-hidden="true" overflow="visible">${art(k)}</svg>`;
 const sparkle=(x,y,r,c)=>`<path d="M${x} ${y-r}C${x+r*.15} ${y-r*.15} ${x+r*.15} ${y-r*.15} ${x+r} ${y} ${x+r*.15} ${y+r*.15} ${x+r*.15} ${y+r*.15} ${x} ${y+r} ${x-r*.15} ${y+r*.15} ${x-r*.15} ${y+r*.15} ${x-r} ${y} ${x-r*.15} ${y-r*.15} ${x-r*.15} ${y-r*.15} ${x} ${y-r}z" fill="${c}"/>`;
-// storybook flowers: open with a face, or a closed bud
-const PET=["#ff9fbd","#b9a4ff","#ffb37a","#8fcfff","#ff9fbd","#9fe3c6","#ffd36b"];
-function flower(x,y,r,c,open,fc=true){if(!open)return `<g transform="translate(${f(x)} ${f(y)})"><path d="M0 ${f(r*.9)}C${f(-r*.9)} ${f(r*.2)} ${f(-r*.6)} ${f(-r*.8)} 0 ${f(-r*1.1)} ${f(r*.6)} ${f(-r*.8)} ${f(r*.9)} ${f(r*.2)} 0 ${f(r*.9)}z" fill="${c}" stroke="#3b2430" stroke-opacity=".35" stroke-width="1"/><path d="M${f(-r*.7)} ${f(r*.7)}Q0 ${f(r*.1)} ${f(r*.7)} ${f(r*.7)}" fill="#8cc59c"/></g>`;
- return `<g transform="translate(${f(x)} ${f(y)})">${[...Array(5)].map((_,i)=>`<ellipse cy="${f(-r*.62)}" rx="${f(r*.42)}" ry="${f(r*.55)}" transform="rotate(${i*72})" fill="${c}" stroke="#3b2430" stroke-opacity=".25" stroke-width="1"/>`).join("")}<circle r="${f(r*.46)}" fill="#ffe27a" stroke="#e8b840" stroke-width="1"/>${fc?face(0,0,r/16):""}</g>`}
 
 /* ---------------- icons ---------------- */
 const PAW='<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="16" rx="5" ry="4.2"/><circle cx="6" cy="10" r="2.2"/><circle cx="10" cy="6.5" r="2.2"/><circle cx="14" cy="6.5" r="2.2"/><circle cx="18" cy="10" r="2.2"/></svg>';
@@ -89,12 +84,10 @@ const I={chevL:'<path d="M15 5l-7 7 7 7"/>',chevR:'<path d="M9 5l7 7-7 7"/>',che
  down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',up:'<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>'};
 const ic=(n,c="ic")=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 /* 14-day wake chart, one shape per direction */
-function wakeChart(s,kind){const WAKE=s.WAKE,G=s.wakeGoal==null?450:s.wakeGoal,base=108,X=i=>14+i*18.6,H=v=>Math.min(92,Math.max(8,(600-v)/150*80)),gy=base-H(G);
- let g=kind==="flower"?`<path class="gr" d="M0 ${base}Q80 ${base-6} 160 ${base}T320 ${base}V128H0z"/>`:"";
+function wakeChart(s){const WAKE=s.WAKE,G=s.wakeGoal==null?450:s.wakeGoal,base=108,X=i=>14+i*18.6,H=v=>Math.min(92,Math.max(8,(600-v)/150*80)),gy=base-H(G);
+ let g="";
  WAKE.forEach((v,i)=>{const x=X(i);if(v==null){g+=`<text x="${f(x)}" y="${base-4}" text-anchor="middle">–</text>`;return}const h=H(v),y=base-h,ok=v<=G;
-  if(kind==="tape")g+=`<rect x="${f(x-7)}" y="${f(y)}" width="14" height="${f(h)}" fill="url(#${ok?"wtp":"wtl"})" transform="rotate(${i%2?1.5:-1.5} ${f(x)} ${base})" opacity=".95"/>`;
-  else if(kind==="lolly"){const c=ok?RC[i%6]:"#e6dbe0";g+=`<path class="stk" d="M${f(x)} ${base}V${f(y+6)}"/><circle cx="${f(x)}" cy="${f(y)}" r="8" fill="${c}" stroke="#3d2530" stroke-opacity=".45" stroke-width="1.4"/><path d="M${f(x-4)} ${f(y)}a4 4 0 0 1 8 0a2.5 2.5 0 0 1-5 0" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/>`}
-  else g+=`<path d="M${f(x)} ${base}Q${f(x+3)} ${f(y+h/2)} ${f(x)} ${f(y+5)}" fill="none" stroke="#6fae7f" stroke-width="2.2"/><path d="M${f(x)} ${f(base-h*.4)}q6-5 9-1q-5 4-9 1z" fill="#8cc59c"/>${flower(x,y,8,ok?PET[i%7]:"#d9d3e6",ok,false)}`});
+  g+=`<rect x="${f(x-7)}" y="${f(y)}" width="14" height="${f(h)}" fill="url(#${ok?"wtp":"wtl"})" transform="rotate(${i%2?1.5:-1.5} ${f(x)} ${base})" opacity=".95"/>`});
  if(s.wakeGoal!=null)g+=`<path class="gl" d="M4 ${f(gy)}H316"/><text x="316" y="${f(gy-5)}" text-anchor="end">goal ${hhmm(G)}</text>`;g+=`<text x="4" y="124">${dayLbl(s,-13)}</text><text x="316" y="124" text-anchor="end">${s.isToday?"today":dayLbl(s,0)}</text>`;
  return `<svg viewBox="0 0 320 128" role="img" aria-label="Wake time for the last 14 days; taller is earlier${s.wakeGoal==null?"":`; ${WAKE.filter(v=>v!=null&&v<=G).length} of ${WAKE.filter(v=>v!=null).length} on time`}">${g}</svg>`}
 /* ---------------- 1 · sticker diary ---------------- */
@@ -112,9 +105,8 @@ function d1Scene(s,p,nw){const W=nw?165:122,A=Math.max(176,1.3*W),X0=20,X1=580,T
  return `<svg viewBox="0 0 600 240" role="img" aria-label="Sticker map of the day: the two dogs are ${p}% of the way along the tape from wake-up to bed">${g}</svg>`}
 const D1={logo:`<svg viewBox="-21 -21 42 42" aria-hidden="true"><g filter="url(#dc)">${CH.heart}</g></svg>`,
  h:t=>`<h4 class="sh tp${{"streaks and goals":" m","wake time":" y","this week":" v","week summary":" y"}[t]||(/^[A-Z][a-z]+ \d{4}$/.test(t)?" m":"")}">${t}</h4>`,
- scene:d1Scene,tick:(r,on)=>sticker(r.st)+`<svg class="ck" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">${I.check}</svg>`,
  tok:(on,i)=>on?`<svg viewBox="-16 -16 32 32"><g transform="rotate(${(i*29)%30-15})"><path d="M0 11C-8 6-12 2-11-3-10-8-5-9-2-6L0-4 2-6C5-9 10-8 11-3 12 2 8 6 0 11z" fill="#ff8fb1" stroke="#fff" stroke-width="3" paint-order="stroke"/></g></svg>`:`<svg viewBox="-16 -16 32 32"><circle r="10" class="e"/></svg>`,
- wake:s=>wakeChart(s,"tape"),
+ wake:s=>wakeChart(s),
  mk:(lv,i)=>lv==="f"?`<svg viewBox="-16 -16 32 32" aria-hidden="true"><path d="M0 12C-9 6-13 2-12-4-11-9-5-10-2-7L0-5 2-7C5-10 11-9 12-4 13 2 9 6 0 12z" class="mkh" transform="rotate(${(i*23)%24-12})"/></svg>`:lv==="h"?`<svg viewBox="-16 -16 32 32" aria-hidden="true"><path d="M0 12C-9 6-13 2-12-4-11-9-5-10-2-7L0-5V12z" class="mkh"/></svg>`:"",
  legend:`<p class="legend"><span><svg viewBox="-16 -16 32 32"><path d="M0 12C-9 6-13 2-12-4-11-9-5-10-2-7L0-5 2-7C5-10 11-9 12-4 13 2 9 6 0 12z" class="mkh"/></svg>60% or more</span><span><svg viewBox="-16 -16 32 32"><path d="M0 12C-9 6-13 2-12-4-11-9-5-10-2-7L0-5V12z" class="mkh"/></svg>some</span><span>blank: none</span></p>`};
 Object.assign(I,{timer:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 10v3.5l2.5 2M9.5 3h5M18.5 6.5l1.5-1.5"/>',play:'<path d="M8 5.5v13l10.5-6.5z"/>',pause:'<path d="M8.5 5.5v13M15.5 5.5v13"/>',
@@ -144,12 +136,10 @@ function moodFace(i){const m=["M-6 7q6-6 12 0","M-6 5.5h12","M-5 4.5q5 3 10 0","
 const BC=["#ff8fb1","#ffc09e","#ffe07a","#9fe3c6","#6fd3a0"];
 const batt=i=>`<svg class="bt" viewBox="0 0 34 20" aria-hidden="true"><rect x="1.5" y="2.5" width="27" height="15" rx="4.5" fill="#fff" stroke="#3b2430" stroke-opacity=".6" stroke-width="1.6"/><rect x="29.5" y="7" width="3" height="6" rx="1.4" fill="#3b2430" fill-opacity=".6"/>${[...Array(i+1)].map((_,j)=>`<rect x="${4+j*4.8}" y="5" width="3.6" height="10" rx="1.4" fill="${BC[i]}"/>`).join("")}</svg>`;
 const ICON=(bg,fg="#0e0e0e")=>`<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" fill="${bg}"/><g fill="${fg}"><ellipse cx="204" cy="160" rx="32" ry="42"/><ellipse cx="308" cy="160" rx="32" ry="42"/><ellipse cx="124" cy="236" rx="29" ry="38"/><ellipse cx="388" cy="236" rx="29" ry="38"/><path d="M256 240C330 240 382 302 382 354C382 394 342 406 302 398C282 394 272 390 256 390C240 390 230 394 210 398C170 406 130 394 130 354C130 302 182 240 256 240Z"/></g><polyline points="200,318 238,356 314,280" fill="none" stroke="${bg}" stroke-width="26" stroke-linecap="square"/></svg>`;
-const PINK="#ff8fb1",LIME="#c6ff00";
+const PINK="#ff8fb1";
 
 /* ---------------- small helpers on the s of core.mjs ---------------- */
-const mIso=(s,n)=>new Date(Date.UTC(+s.date.slice(0,4),+s.date.slice(5,7)-1+n,1)).toISOString().slice(0,10);
 // day types a row can be limited to: the person's own list, or the built-in weekday and weekend kinds
-const TYPES=s=>{const d=[...KINDS0.wd,...KINDS0.we],L=s.kinds.every(x=>d.some(y=>y[0]===x[0]&&y[1]===x[1]))?d:s.kinds;return L.filter((x,i)=>L.findIndex(y=>y[0]===x[0])===i)};
 const UPD=`<p class="upd" id="update" role="status">A new version is ready.<button class="btn sm pri" data-a="reload">reload</button></p>`;
 const pillsV=s=>{const w=tOf(s,"wake"),b=tOf(s,"bed");return w||b?`<p class="pills">${w?`<span class="pill">wake ${esc(w)}</span>`:""}${b?`<span class="pill">bed by ${esc(b)}</span>`:""}</p>`:""};
 // yesterday: rows still open there, each done after all or carried over to this day
@@ -158,10 +148,8 @@ const ydV=s=>s.yd?`<div class="yd"><button class="lk" data-a="ydopen" aria-expan
 const rcls=(s,r)=>[r.kind==="info"&&"info",counted(r)&&isDone(s,r)&&"done",away(s,r)&&"skipped",r.now&&!s.wkend&&"now",r.kind==="dogs"&&"dogsrow"].filter(Boolean).join(" ");
 const H=t=>D1.h(t);
 const nOf2=(n,w)=>n+" "+w+(n===1?"":"s");
-const mmss=v=>Math.floor(v/60)+":"+String(v%60).padStart(2,"0");
 const nav=s=>`<button class="nb" data-a="day" data-v="${dayIso(s,-1)}" aria-label="Previous day">${ic("chevL")}</button><button class="nb" data-a="day" data-v="${s.today}">today</button><button class="nb" data-a="day" data-v="${dayIso(s,1)}" aria-label="Next day">${ic("chevR")}</button>`;
 const mnav=s=>`<span class="mnav"><button class="nb" data-a="day" data-v="${mIso(s,-1)}" aria-label="previous month">${ic("chevL")}</button><button class="nb" data-a="day" data-v="${s.today}">this month</button><button class="nb" data-a="day" data-v="${mIso(s,1)}" aria-label="next month">${ic("chevR")}</button></span>`;
-const MH=["M","T","W","T","F","S","S"];
 
 /* ---------------- shared bits ---------------- */
 const liveP=s=>s.sync.live==="on"?`<span class="live on" id="sync" role="status"><i></i>live · in sync</span>`:`<span class="live off" id="sync" role="status"><i></i>${s.sync.live==="busy"?"server busy":"offline"}${s.sync.queue?` · ${s.sync.queue} change${s.sync.queue>1?"s":""} will sync`:""}</span>`;
@@ -198,7 +186,7 @@ function rowSub(s,r){if(away(s,r))return "";let h="";const L=esc(r.l);
   h+=`<div class="sub ctr"><button class="ib cb" data-a="cdec" data-k="${r.k}" aria-label="one less"${c?"":" disabled"}>−</button><span class="drops" aria-hidden="true">${[...Array(show)].map((_,j)=>`<svg viewBox="0 0 24 24"><g class="${j<Math.round(c*show/r.n)?"f":"e"}">${DROP}</g></svg>`).join("")}</span><button class="ib cb" data-a="cinc" data-k="${r.k}" aria-label="one more">+</button><span class="cv" role="status">${c} of ${r.n} ${esc(r.unit)}</span></div>`}
  if(r.kind==="list"&&s.exp[r.k]){const IT=LI(s,r);
   h+=`<div class="sub lis" role="group" aria-label="items for ${L}">${IT.map((x,j)=>`<div class="it${x.on?" on":""}"><button class="ibx" data-a="item" data-k="${r.k}" data-i="${esc(x.id)}" aria-pressed="${!!x.on}" aria-label="${esc(x.l)}"><i>${`<svg viewBox="0 0 24 24" aria-hidden="true">${I.check}</svg>`}</i></button><input class="iin" data-a="iname" data-k="${r.k}" data-i="${esc(x.id)}" value="${esc(x.l)}" maxlength="40" aria-label="rename item ${j+1}"><button class="ib ix" data-a="irm" data-k="${r.k}" data-i="${esc(x.id)}" aria-label="remove ${esc(x.l)}">${ic("x")}</button></div>`).join("")}
-  <form class="iadd" data-f="iadd" data-k="${r.k}"><input name="l" data-a="inew" data-k="${r.k}" maxlength="40" placeholder="add an item" aria-label="add an item to ${L}"><button class="ib" type="submit" aria-label="add the item">${ic("plus")}</button></form><p class="cap">Changes here are for ${s.isToday?"today":"this day"}. Edit plan keeps the usual list.</p></div>`}
+  <form class="iadd" data-f="iadd" data-k="${r.k}"><input name="l" data-k="${r.k}" maxlength="40" placeholder="add an item" aria-label="add an item to ${L}"><button class="ib" type="submit" aria-label="add the item">${ic("plus")}</button></form><p class="cap">Changes here are for ${s.isToday?"today":"this day"}. Edit plan keeps the usual list.</p></div>`}
  if(s.nopen===r.k){const ls=(r.links||[]).map(safeUrl).filter(Boolean);
   h+=`<div class="sub np">${r.note?`<p class="nn">${esc(r.note)}</p>`:""}${ls.length?`<ul>${ls.map(u=>`<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic("link")}${esc(linkLabel(u))}</a></li>`).join("")}</ul>`:""}</div>`}
  return h}
@@ -212,7 +200,7 @@ function dayView(s,nw){const p=prog(s),lf=left(s),{have,need}=cnt(s),R=rows(s),w
  const mood=`${H(s.isToday?"how's today?":"how was the day?")}<div class="mrow" role="group" aria-label="mood today"><span class="lab">mood</span>${MOODS.map((m,i)=>`<button class="mb" data-a="mood" data-k="${i+1}" aria-pressed="${s.mood===i+1}" aria-label="mood: ${m[0]}">${moodFace(i)}</button>`).join("")}</div>
   <div class="mrow" role="group" aria-label="energy today"><span class="lab">energy</span>${ENERGY.map((m,i)=>`<button class="mb e" data-a="energy" data-k="${i+1}" aria-pressed="${s.energy===i+1}" aria-label="energy: ${m}">${batt(i)}</button>`).join("")}</div>
   <p class="cap" style="margin:0">${s.mood?"mood: "+MOODS[s.mood-1][0]:"tap a face"} · ${s.energy?"energy: "+ENERGY[s.energy-1]:"tap a battery"} · one tap a day, tap again to clear</p>`;
- const wm=wp.filter(w=>w.mood),avgM=wm.length?Math.round(wm.reduce((a,w)=>a+w.mood,0)/wm.length):0,we=wp.filter(w=>w.energy),avgE=we.length?(we.reduce((a,w)=>a+w.energy,0)/we.length).toFixed(1):"–";
+ const avgM=s.moodAvg,avgE=s.energyAvg;
  const streaks=`${H("streaks and goals")}<dl class="kv">${s.streakL.map(([l,v])=>`<div><dt>${esc(l)}</dt><dd>${v} day${v===1?"":"s"} in a row</dd><span class="tok" aria-hidden="true">${[...Array(7)].map((_,i)=>D1.tok(i<v,i)).join("")}${v>7?`<em>+${v-7}</em>`:""}</span></div>`).join("")}
   ${s.goalL.map(([l,v,g])=>`<div><dt>${esc(l)}</dt><dd>${v}/${g} this week</dd><span class="tok" aria-hidden="true">${[...Array(g)].map((_,i)=>D1.tok(i<v,i)).join("")}</span></div>`).join("")}
   ${rows(s).filter(r=>r.kind==="count").map(r=>`<div><dt>${esc(r.l)} today</dt><dd>${s.cnt[r.k]||0} of ${r.n} ${esc(r.unit)}</dd><span class="bar" aria-hidden="true"><i style="width:${Math.min(100,Math.round(100*(s.cnt[r.k]||0)/r.n))}%"></i></span></div>`).join("")}
@@ -240,7 +228,6 @@ function dayView(s,nw){const p=prog(s),lf=left(s),{have,need}=cnt(s),R=rows(s),w
   <section aria-label="month">${month}</section><section aria-label="stickers">${sheet}</section>
   <div class="full">${ft}</div></div></div></div>`}
 /* focus timer sheet */
-const flen=(s,t)=>t&&t.len||s.flen; // a timed task brings its own length
 function timerV(s){const t=s.timer;if(!t)return "";
  const fl=flen(s,t),tot=(t.phase==="break"?s.blen:fl)*60,fr=t.phase==="focus"||t.phase==="break"?1-t.left/tot:1,C=2*Math.PI*56;
  const ring=`<div class="ring"><svg viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="56" fill="none" stroke="var(--line)" stroke-width="10"/><circle class="rg" cx="64" cy="64" r="56" fill="none" stroke="${t.phase==="break"?"#9fe3c6":"#ff8fb1"}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${f(C)}" stroke-dashoffset="${f(C*(1-fr))}" transform="rotate(-90 64 64)"/></svg>${sticker(t.phase==="break"?"cloud":"sun","face")}<span class="tt" role="timer" aria-label="time left">${mmss(t.left)}</span></div>`;
@@ -262,8 +249,6 @@ export function tick(root,s){const t=s.timer;
 /* restore confirm sheet */
 const restoreV=s=>s.restore?`<section class="sheet" id="restore" aria-label="restore backup"><span class="wt" aria-hidden="true"></span><h4 class="sh tp y">restore this backup?</h4><p style="margin-top:10px">Backup from <b>${esc(s.restore.when)}</b>: ${nOf2(Object.keys(s.restore.doc.rows).length,"plan row")}, ${nOf2(Object.keys(s.restore.doc.days).length,"day")}${s.restore.doc.log?`, ${Object.keys(s.restore.doc.log).length} finished`:""}.</p><p class="cap">It replaces your plan and every day${s.hasLog?", and your finished log":""}, then syncs. You can undo straight after.</p><div class="btns" style="margin-top:10px"><button class="btn pri" data-a="rstok">restore</button><button class="btn" data-a="rstx">cancel</button></div></section>`:"";
 /* ---------------- 5 · year ---------------- */
-const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const lvl=p=>p<=0?0:p<40?1:p<70?2:p<100?3:4;
 function yearView(s){const Y=s.yearOf,HAB=s.HAB,hi=HAB.findIndex(x=>x[0]===s.habit),h=hi<0?"all":s.habit,col=hi<0?"":RC[hi%7],st=yearStats(Y,h);
  let cells="";for(let d=1;d<=31;d++)cells+=`<span class="dl" aria-hidden="true">${d%5===1||d===31?d:""}</span>`;
  const by={};Y.forEach(e=>by[e.m*100+e.d]=e);
@@ -319,17 +304,16 @@ const KT=[["tick","tick","tick"],["list","list","list"],["count","counter","coun
 const KTD=[...KT,["dogs","dog paws","paw"]]; // the shared dogs row: offered only on a row that is one
 const kic=k=>`<span class="kic" aria-hidden="true">${k==="dogs"?PAW:ic((KT.find(x=>x[0]===k)||KT[0])[2])}</span>`;
 const BX=`<span class="bx"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I.check}</svg></span>`;
-const daysTxt=d=>{const j=(d||ALL).join("");return j==="0123456"?"every day":j==="01234"?"Mon–Fri":j==="56"?"weekends":(d||ALL).map(x=>DAYN[x].slice(0,2)).join(" ")};
 function chipsOf(s,r){const c=[],lk=(r.links||[]).length;
  if(r.kind==="list")c.push(`${(r.items||[]).length} items`);if(r.kind==="count")c.push(`${r.n} ${esc(r.unit)}`);if(r.kind==="timed")c.push(`${r.min} min`);
  if(r.kind==="opt")c.push("optional");if(r.kind==="info")c.push("no tick");
  if(counted(r)&&r.streak)c.push("streak");if(counted(r)&&r.goal)c.push(`${r.goal}/week`);
- const d=daysTxt(r.days);if(d!=="every day")c.push(d);if(r.types&&r.types.length)c.push(esc(r.types.map(t=>(TYPES(s).find(x=>x[0]===t)||[t,t])[1]).join(" / ")));if(r.note)c.push("note");if(lk)c.push(lk+" link"+(lk>1?"s":""));
+ const d=daysTxt(r.days);if(d!=="every day")c.push(d);if(r.types&&r.types.length)c.push(esc(r.types.map(t=>(s.types.find(x=>x[0]===t)||[t,t])[1]).join(" / ")));if(r.note)c.push("note");if(lk)c.push(lk+" link"+(lk>1?"s":""));
  return c.map(x=>`<i class="ch">${x}</i>`).join("")+(r.shared?'<i class="ch sh">shared</i>':"")}
 const step=(a,k,lab,val,dec,inc)=>`<div class="stp"><span class="lab">${lab}</span><button class="ib sb" data-a="${a}" data-k="${k}" data-v="-1" aria-label="less: ${lab}"${dec?"":" disabled"}>−</button><b>${val}</b><button class="ib sb" data-a="${a}" data-k="${k}" data-v="1" aria-label="more: ${lab}"${inc?"":" disabled"}>+</button></div>`;
 function editor(s,r,inline){const k=r.k,L=esc(r.l),d=r.days||ALL,dj=d.join(""),lk=r.links||[];
  const spec=r.kind==="list"?`<p class="gl" style="text-transform:none;letter-spacing:0">usual items · each day starts with these</p><div class="tpl">${(r.items||[]).map((x,j)=>`<div class="row"><input data-a="eitem" data-k="${k}" data-i="${j}" value="${esc(x)}" maxlength="40" aria-label="item ${j+1}"><button class="ib" data-a="eirm" data-k="${k}" data-i="${j}" aria-label="remove ${esc(x)}">${ic("x")}</button></div>`).join("")}
-   <form class="row" data-f="eiadd" data-k="${k}"><input name="l" data-a="enew" data-k="${k}" maxlength="40" placeholder="add an item" aria-label="add a usual item"><button class="ib" type="submit" aria-label="add the item">${ic("plus")}</button></form></div>`
+   <form class="row" data-f="eiadd" data-k="${k}"><input name="l" data-k="${k}" maxlength="40" placeholder="add an item" aria-label="add a usual item"><button class="ib" type="submit" aria-label="add the item">${ic("plus")}</button></form></div>`
   :r.kind==="count"?`${step("egn",k,"goal",`${r.n} a day`,r.n>1,r.n<30)}<label class="fld">counting<input data-a="ef" data-k="${k}" data-v="unit" maxlength="16" value="${esc(r.unit)}" placeholder="e.g. glasses"></label>`
   :r.kind==="timed"?`${step("emin",k,"length",`${r.min} min`,r.min>5,r.min<120)}<p class="cap" style="margin:0">The ▶ button runs the timer; the row ticks itself when it ends.</p>`
   :r.kind==="dogs"?`<p class="cap" style="margin:0">Four paws a day: morning, lunch, after work, before bed.</p>`:"";
@@ -339,7 +323,7 @@ function editor(s,r,inline){const k=r.k,L=esc(r.l),d=r.days||ALL,dj=d.join(""),l
  ${counted(r)?`<section class="grp" aria-label="tracking"><h5 class="gl">tracking</h5><button class="chk" data-a="eflag" data-k="${k}" data-v="streak" aria-pressed="${!!r.streak}">${BX}count it for a streak</button>${step("egoal",k,"weekly goal",r.goal?`${r.goal} a week`:"off",r.goal>0,(r.goal||0)<7)}</section>`:""}
  <section class="grp" aria-label="repeats"><h5 class="gl">repeats</h5><div class="seg" role="group" aria-label="quick pick">${[["all","every day","0123456"],["wd","weekdays","01234"],["we","weekends","56"]].map(([v,l,j])=>`<button data-a="edays" data-k="${k}" data-v="${v}" aria-pressed="${dj===j}">${l}</button>`).join("")}</div>
   <div class="days2" role="group" aria-label="days for ${L}">${DAYN.map((x,j)=>`<button data-a="eday" data-k="${k}" data-v="${j}" aria-pressed="${d.includes(j)}" aria-label="${x}">${x.slice(0,2)}</button>`).join("")}</div></section>
- <section class="grp" aria-label="day types"><h5 class="gl">day types</h5><p class="cap" style="margin:0">Show it only on these kinds of day. None ticked: every kind.</p><div class="tys" role="group" aria-label="day types for ${L}">${TYPES(s).map(([v,l])=>`<button class="chk" data-a="etypes" data-k="${k}" data-v="${esc(v)}" aria-pressed="${(r.types||[]).includes(v)}">${BX}${esc(l)}</button>`).join("")}</div></section>
+ <section class="grp" aria-label="day types"><h5 class="gl">day types</h5><p class="cap" style="margin:0">Show it only on these kinds of day. None ticked: every kind.</p><div class="tys" role="group" aria-label="day types for ${L}">${s.types.map(([v,l])=>`<button class="chk" data-a="etypes" data-k="${k}" data-v="${esc(v)}" aria-pressed="${(r.types||[]).includes(v)}">${BX}${esc(l)}</button>`).join("")}</div></section>
  ${s.other||r.shared?`<section class="grp" aria-label="who sees it"><h5 class="gl">who sees it</h5><div class="seg" role="group" aria-label="who sees ${L}"><button data-a="eshare" data-k="${k}" data-v="0" aria-pressed="${!r.shared}">just me</button><button data-a="eshare" data-k="${k}" data-v="1" aria-pressed="${!!r.shared}">shared${s.other?" with "+esc(s.other.name):""}</button></div></section>`:""}
  <section class="grp" aria-label="note and links"><h5 class="gl">note and links</h5><textarea data-a="ef" data-k="${k}" data-v="note" maxlength="140" aria-label="note for ${L}" placeholder="something to remember, e.g. what to buy it for">${esc(r.note)}</textarea>
   ${lk.length?`<ul class="lks">${lk.map((u,j)=>`<li><span>${esc(linkLabel(u))}</span><button class="ib" data-a="elrm" data-k="${k}" data-i="${j}" aria-label="remove link ${esc(linkLabel(u))}">${ic("x")}</button></li>`).join("")}</ul>`:""}
@@ -370,7 +354,7 @@ const pairView=s=>`<div class="pg one gate"><span class="wt a" aria-hidden="true
  <form class="addf" data-f="pair"><label>name this device<input name="dn" maxlength="30" required value="${esc(s.pair.dn)}"></label><label>kind of device<select name="kind">${s.pair.kinds.map(k=>`<option${k===s.pair.kind?" selected":""}>${esc(k)}</option>`).join("")}</select></label><div class="btns"><button class="btn pri" type="submit" id="claim"${s.gate.busy?" disabled":""}>${ic("check")}pair this device</button><button class="btn" type="button" data-a="notme">not me</button></div></form>
  <p class="cap">After pairing, this device stays signed in. Remove it any time in “my devices”.</p></div>`;
 const qrPanel=s=>{const q=s.pairLink,link=q.link;return `<section class="qrp" aria-label="pairing link">${q.out?`<h4 class="sh tp y">this link ran out</h4><p>Make a new one when the other device is ready.</p><button class="btn pri" data-a="qr">${ic("reset")}make a new link</button>`
- :`<h4 class="sh tp">scan on the new device</h4><svg class="qr" id="qr" viewBox="0 0 ${s.qr.size} ${s.qr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the pairing link"><path d="${s.qr.d}" fill="#2a1a24"/></svg><p class="code" id="link">${esc(link)}</p><p style="margin:0;font-weight:700">for ${esc(s.name)} · works once · runs out in <b class="qrc">${mmss(q.left)}</b></p><div class="btns" style="justify-content:center"><button class="btn pri" data-a="qrcopy" data-v="${esc(link)}">${ic("copy")}copy link</button><button class="btn" data-a="qrx">cancel link</button></div><p class="cap" style="margin:0">Anyone with the link can pair once, so send it only to the device you mean.</p>`}</section>`};
+ :`<h4 class="sh tp">scan on the new device</h4><svg class="qr" id="qr" viewBox="0 0 ${s.qr.size} ${s.qr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the pairing link"><path d="${s.qr.d}" fill="#2a1a24"/></svg><p class="code" id="link">${esc(link)}</p><p style="margin:0;font-weight:700">for ${esc(s.name)} · works once · runs out in <b class="qrc">${mmss(q.left)}</b></p><div class="btns" style="justify-content:center"><button class="btn pri" data-a="qrcopy">${ic("copy")}copy link</button><button class="btn" data-a="qrx">cancel link</button></div><p class="cap" style="margin:0">Anyone with the link can pair once, so send it only to the device you mean.</p>`}</section>`};
 const devView=s=>`${topBar(s,"devices")}<div class="pg one" style="margin-top:14px;max-width:760px"><span class="wt a" aria-hidden="true"></span><h3 class="hi sm" style="margin:0">my devices</h3>
  <p class="hint" style="margin:0">Devices that can open ${esc(s.name)}'s day. You only see and remove your own${s.other?`; ${esc(s.other.name)} manages theirs`:""}. Removing a device signs it out at once.</p>
  ${s.devices?"":`<p class="cap" role="status">${s.devices===false?"Can't load your devices. Check your connection; the list loads when you're back online.":"loading the list…"}</p>`}<ul class="devs">${(s.devices||[]).map(d=>`<li data-id="${esc(d.id)}"><span class="dic">${ic(d.kind==="desktop"?"laptop":d.kind)}</span><span><b>${esc(d.name)}</b>${d.me?'<em class="tag shr">this device</em>':""}<small>last seen ${esc(d.seen)} · paired ${esc(d.paired)}</small></span><span class="c">${s.rm===d.id?`<span class="cf">${d.me?"Sign out here?":"Remove it?"} It needs a new pairing link to get back in. <button class="btn dng sm" data-a="rmok" data-k="${esc(d.id)}">${d.me?"sign out":"remove"}</button><button class="btn sm" data-a="rmx" data-k="${esc(d.id)}">keep</button></span>`:`<button class="btn sm" data-a="rmdev" data-k="${esc(d.id)}" aria-label="${d.me?"sign out this device":"remove "+esc(d.name)}">${d.me?"sign out":"remove"}</button>`}</span></li>`).join("")}</ul>
@@ -386,24 +370,10 @@ const DEFS=`<svg width="0" height="0" style="position:absolute" aria-hidden="tru
    <feFlood flood-color="#ffffff"/><feComposite in2="d" operator="in" result="w"/>
    <feMerge><feMergeNode in="sh"/><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge>
   </filter>
-  <filter id="dcb" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
-   <feMorphology in="SourceAlpha" operator="dilate" radius="4" result="d"/>
-   <feOffset in="d" dy="2.5" result="o"/><feGaussianBlur in="o" stdDeviation="2" result="b"/>
-   <feFlood flood-color="#5a2a44" flood-opacity=".25"/><feComposite in2="b" operator="in" result="sh"/>
-   <feFlood flood-color="#ffffff"/><feComposite in2="d" operator="in" result="w"/>
-   <feMerge><feMergeNode in="sh"/><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge>
-  </filter>
   <pattern id="tp1" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" fill="#ffd3e1"/><rect width="7" height="14" fill="#ffbdd1"/></pattern>
   <pattern id="tp2" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" fill="#ffb3c9"/><rect width="7" height="14" fill="#ff8fb1"/></pattern>
   <pattern id="wtp" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#ffc6d7"/><rect width="4" height="8" fill="#ff9fbd"/></pattern>
   <pattern id="wtl" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="#ddd2f5"/><circle cx="3.5" cy="3.5" r="1.3" fill="#fff"/></pattern>
-  <pattern id="awn" width="60" height="10" patternUnits="userSpaceOnUse"><rect width="60" height="10" fill="#fff6ee"/><rect width="30" height="10" fill="#ff9fbd"/></pattern>
-  <pattern id="wallp" width="36" height="36" patternUnits="userSpaceOnUse"><rect width="18" height="36" fill="#fff" opacity=".22"/><circle cx="27" cy="9" r="2" fill="#fff" opacity=".5"/></pattern>
-  <pattern id="chk" width="28" height="28" patternUnits="userSpaceOnUse"><rect width="28" height="28" fill="#ffe3ec"/><rect width="14" height="14" fill="#ffc2d4"/><rect x="14" y="14" width="14" height="14" fill="#ffc2d4"/></pattern>
-  <linearGradient id="skyDay" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe4fb"/><stop offset=".7" stop-color="#fdf1e6"/></linearGradient>
-  <linearGradient id="skyDusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a5aa8"/><stop offset=".55" stop-color="#c98ec0"/><stop offset=".85" stop-color="#ffc9a8"/></linearGradient>
-  <linearGradient id="skyNight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151a3d"/><stop offset=".75" stop-color="#3b3478"/></linearGradient>
-  <radialGradient id="glow"><stop offset="0" stop-color="#fff3b0" stop-opacity=".9"/><stop offset="1" stop-color="#fff3b0" stop-opacity="0"/></radialGradient>
   <pattern id="ysP" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff4f8"/><rect width="4" height="8" fill="#f6e6f3"/></pattern>
  </defs>
 </svg>`;

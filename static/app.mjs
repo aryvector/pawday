@@ -53,13 +53,12 @@
 //   Escape closes the top overlay (restore, device remove, menu, log form, goal, notes, add form, editor, stopped timer).
 // App actions (the rest go to core act): who k=<user>, notme, switch, day v=<YYYY-MM-DD>, reload, csv, backup,
 //   rmok k=<device id>, qr, qrx, qrcopy, rstok; forms pair (fields dn, kind) and paste (field link).
-import {act, viewOf, diff, applyPatch, queuePatch, UI0, isoOf, addDays, isDate, prog, sanitiseBackup, backupOf, csvOf, lbl} from "./core.mjs";
+import {act, viewOf, diff, applyPatch, queuePatch, UI0, isoOf, addDays, isDate, prog, sanitiseBackup, backupOf, csvOf, lbl, MON} from "./core.mjs";
 import {qrSvgPath} from "./qr.mjs";
 
 const root = document.getElementById("app");
 const POLL = 4000, VCHECK = 60000, TOAST = 6500, NARROW = 700, MAXFILE = 20 * 1024 * 1024;  // a backup is the 10 MB document at most, with line breaks
 const KINDS = ["phone", "tablet", "laptop", "desktop"];
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const NET = "Can't reach the server. Try again in a moment.";
 const USED = "This pairing link has been used or has run out. Ask for a new one.";
 const TRIES = "Too many tries. Wait 15 minutes, then try again.";
