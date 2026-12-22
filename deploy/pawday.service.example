@@ -1,0 +1,41 @@
+[Unit]
+Description=pawday daily plan (behind a reverse proxy)
+After=network.target
+
+[Service]
+User=pawday
+Group=pawday
+ExecStart=/usr/bin/python3 -I /opt/pawday/current/server.py
+Environment=DAY_CONFIG=/etc/pawday DAY_DATA=/var/lib/pawday
+StateDirectory=pawday
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=200M
+TasksMax=64
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+# Caddy site block for pawday. Give it a (sub)domain of its own, so it never shares an origin with another site.
+# The config's "origin" must match this address exactly, e.g. "https://plan.example.com".
+plan.example.com {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	# backups are restored with one PUT of up to 10 MB of JSON; leave room for it
+	request_body {
+		max_size 21MB
+	}
+	reverse_proxy 127.0.0.1:8377 {
+		request_buffers 21MB
+	}
+}
