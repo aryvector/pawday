@@ -3,7 +3,8 @@
 // DOCUMENTS (server-stored, changed only by RFC 7396 merge patches; they never hold null, a patch null means "delete")
 //   me      {v, rev, rows:{k:row}, order:[k], prefs:{theme,flen,blen}, days:{date:day}, log?:{id:entry}, logGoals?:{"2026":{book,project}}}
 //   row     {l, t, kind: tick|opt|info|list|count|timed|dogs, s, days:[0..6, Mon=0], types?:[dayType], streak 0|1, goal 0-7,
-//            items?:[text] (list), n?, unit? (count), min? (timed), note, links:[url], st? (sticker id)}
+//            items?:[text] (list), n?, unit? (count), min? (timed), note, links:[url], st? (sticker id),
+//            at?:{date:t} (a different time on those dates, e.g. a wake time that moves earlier day by day)}
 //   day     {type, ticks:{k:1}, cnt:{k:n}, lst:{k:{itemId:{l,on,o}}}, skip:{k:1}, moved:{k:date}, extra:{k:row+{from?:date}},
 //            mood 0-5, energy 0-5, note, wakeAt "HH:MM", walkMin, sum:[have,need]}
 //   entry   {title, type: book|project, date, rating 0-5, note}
@@ -120,7 +121,8 @@ export function planOf(me,shared){const mr=me.rows||{},sr=(shared&&shared.rows)|
  const put=k=>{if(seen.has(k))return;const r=mr[k]||sr[k];if(!r)return;seen.add(k);out.push(mr[k]?{...r,k}:{...r,k,shared:1})};
  (me.order||[]).forEach(put);Object.keys(mr).forEach(put);Object.keys(sr).forEach(put);return out}
 const onDay=(s,r)=>(r.days||ALL).includes(s.wd)&&(!(r.types&&r.types.length)||r.types.includes(s.type));
-export const rows=s=>[...s.plan.filter(r=>onDay(s,r)),...s.extra];
+const tOn=(r,d)=>(r.at&&r.at[d])||r.t;
+export const rows=s=>[...s.plan.filter(r=>onDay(s,r)).map(r=>r.at&&r.at[s.date]?{...r,t:r.at[s.date]}:r),...s.extra];
 // a list task's items for the day: the usual items until the day's own copy exists
 export const LI=(s,r)=>s.lst[r.k]||(s.lst[r.k]=(r.items||[]).map((l,i)=>({id:"t"+i,l,on:0,o:i})));
 const itemsOf=m=>Object.entries(m).map(([id,x])=>({id,l:x.l,on:x.on?1:0,o:x.o||0})).sort((a,b)=>a.o-b.o);
@@ -180,7 +182,7 @@ export function buildView(me,shared,profile,date,now){shared=shared||{};
  Object.assign(s,{mlead:weekday(m0+"01"),mtxt:`${FULLM[m-1]} ${y}`});
  s.WAKE=[...Array(14)].map((_,i)=>mins(get(addDays(date,i-13)).wakeAt));
  const wg=s.WAKE.filter(v=>v!=null);s.WAVG=wg.length?hhmm(Math.round(wg.reduce((a,b)=>a+b,0)/wg.length)):"–";
- s.wakeGoal=mins((plan.find(r=>role(r,"wake"))||{}).t);
+ s.wakeGoal=(r=>r?mins(tOn(r,date)):null)(plan.find(r=>role(r,"wake")));
  s.HAB=plan.filter(counted).map(r=>[r.k,r.l,...(r.kind==="count"?[r.k+"_count",r.n,r.unit]:r.kind==="list"?[r.k+"_items_done",(r.items||[]).length,"items"]:r.kind==="timed"?[r.k+"_min",r.min,"min"]:[])]);
  s.year=y;s.yearOf=[];
  const end=today<y+"-12-31"?today:y+"-12-31";
@@ -233,7 +235,8 @@ export function cleanRow(r){const kind=ROWKINDS.includes(r.kind)?r.kind:"tick",a
  const days=[...new Set(arr(r.days).filter(d=>Number.isInteger(d)&&d>=0&&d<7))].sort(),types=[...new Set(arr(r.types).filter(okKey))].slice(0,10);
  return {l:str(r.l,40).trim()||"row",t:str(r.t,12),kind,s:str(r.s,60),days:days.length?days:ALL.slice(),...(types.length?{types}:{}),streak:r.streak?1:0,goal:int(r.goal,0,7,0),
   ...(kind==="list"?{items:arr(r.items).map(x=>str(x,40).trim()).filter(Boolean).slice(0,30)}:{}),...(kind==="count"?{n:int(r.n,1,30,8),unit:str(r.unit,16)||"times"}:{}),...(kind==="timed"?{min:int(r.min,5,120,20)}:{}),
-  note:str(r.note,140),links:arr(r.links).slice(0,5).map(webUrl).filter(Boolean),...(okKey(r.st)?{st:r.st}:{})}}
+  note:str(r.note,140),links:arr(r.links).slice(0,5).map(webUrl).filter(Boolean),...(okKey(r.st)?{st:r.st}:{}),
+  ...(isObj(r.at)?(at=>Object.keys(at).length?{at}:{})(Object.fromEntries(Object.entries(r.at).filter(([d,v])=>isDate(d)&&typeof v==="string").slice(0,31).map(([d,v])=>[d,str(v,12)]))):{})}}
 function cleanDay(x){const d={},flags=o=>Object.fromEntries(ents(o,100).filter(([,v])=>v===1||v===true).map(([k])=>[k,1]));
  if(okKey(x.type))d.type=x.type;
  fill(d,"ticks",flags(x.ticks));fill(d,"skip",flags(x.skip));
@@ -411,7 +414,7 @@ export function act(st,a){
     for(const [f,y] of Object.entries({ticks:g("ticks")&&1,cnt:p?Object.keys(p).length:g("cnt"),lst:g("lst")}))if(y!=null)map(MD(d),f)[k]=structuredClone(y)}}
   else return st;
   me.order=plan.map(q=>q.k===k?nk:q.k);if(ui.editing===k)ui.editing=nk;break}
- case "ef":{const max=Object.hasOwn(FIELDS,a.f)&&FIELDS[a.f],v=str(a.v,max||0);if(!dr||!max||a.f==="l"&&!v.trim())return st;dr[a.f]=v;break}
+ case "ef":{const max=Object.hasOwn(FIELDS,a.f)&&FIELDS[a.f],v=str(a.v,max||0);if(!dr||!max||a.f==="l"&&!v.trim())return st;dr[a.f]=v;if(a.f==="t")delete dr.at;break}
  case "newrow":{if(Object.keys(me.rows||{}).length>=ROWS_ME){say(`${ROWS_ME} rows at most`);break}const key=newKey();map(me,"rows")[key]={l:"new row",t:"",kind:"tick",s:"",days:ALL.slice(),streak:0,goal:0,note:"",links:[],...(okKey(a.st)?{st:a.st}:{})};
   me.order=[...plan.map(q=>q.k),key];ui.editing=key;break}
  case "reset":{const S=P.starter||{},rs=structuredClone(S.rows||{});

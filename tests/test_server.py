@@ -342,6 +342,14 @@ class Store(ServerCase):
         r = self.patch({"me": {"rows": {"r2": {"l": "x", "kind": "tick", "links": ["https://example.com/a?b=1"]}}}})
         self.assertEqual(r.status, 200)
 
+    def test_s11b_dated_times(self):
+        """S11b: a row's dated times map real dates to text of at most 12 characters, 31 dates at most."""
+        for at in ({"2026-02-30": "8:00"}, {"soon": "8:00"}, {"2026-12-23": 8}, {"2026-12-23": "x" * 13}, "8:15",
+                   {f"2027-01-{d:02d}": "6:00" for d in range(1, 32)} | {"2027-02-01": "6:00"}):
+            self.bad({"me": {"rows": {"r3": {"l": "x", "kind": "tick", "at": at}}}})
+        r = self.patch({"me": {"rows": {"r3": {"l": "x", "kind": "tick", "t": "6:00", "at": {"2026-12-23": "8:15"}}}}})
+        self.assertEqual(r.status, 200)
+
     def test_s12_bad_bodies(self):
         """S12: non-JSON, NaN, deep nesting, a non-object and an over-256 KB PATCH are refused."""
         for body in (b"not json", b'{"me":{"prefs":{"flen":NaN}}}', b"[" * 100000 + b"]" * 100000, b"[]",
