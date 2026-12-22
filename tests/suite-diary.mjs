@@ -382,9 +382,11 @@ export default async function diary(T) {
   await input("form[data-f=log] input[name=t]", BAD); await input("form[data-f=log] textarea[name=n]", BADN);
   await A.ev(`document.querySelector("form[data-f=log]").requestSubmit()`);
   await sleep(200);
-  check("L15 an HTML title shows as text", [(await titles())[0], await A.text(".llist .le .lno"), await has("#pwn12"), await A.ev(`document.body.dataset.pwn||null`), await count(".llist b,.llist img,.llist script"), await attr(".llist [data-a=ledit]", "aria-label"), await toast()],
+  // entries of one date sort by their random id, so find this one by its title
+  const bad = `[...document.querySelectorAll(".llist .le")].find(e=>e.querySelector(".lti").textContent===${J(BAD)})`;
+  check("L15 an HTML title shows as text", [(await titles()).filter(t => t === BAD)[0], await A.ev(`${bad}.querySelector(".lno").textContent`), await has("#pwn12"), await A.ev(`document.body.dataset.pwn||null`), await count(".llist b,.llist img,.llist script"), await A.ev(`${bad}.querySelector("[data-a=ledit]").getAttribute("aria-label")`), await toast()],
     [BAD, BADN, false, null, 0, "edit " + BAD, "added " + BAD]);
-  const hid = await A.ev(`document.querySelector(".llist .le").dataset.id`);
+  const hid = await A.ev(`${bad}.dataset.id`);
   await A.click(`[data-a=ledit][data-k="${hid}"]`);
   check("L15 and in the edit field", [await A.ev(`document.querySelector("form[data-f=log] input[name=t]").value`), await has("#pwn12")], [BAD, false]);
   await A.click("[data-a=lx]");
