@@ -771,3 +771,15 @@ test("C64 shared view helpers: kinds of day each once, week averages, dropped ac
  const m=mk();assert.equal(act(m,{a:"look",now:NOW}),m);
  assert.deepEqual([C.round1(2.345),C.mmss(125),C.daysTxt([5,6]),C.lvl(70),C.mIso({date:T0},1)],["2.3","2:05","weekends",3,"2027-01-01"]);
 });
+
+test("C65 dated times: a row shows its time for that date, the wake goal follows, a hand edit of the time clears them, backups keep them",()=>{
+ const st=mk();st.me.rows.wake={...st.me.rows.wake,at:{[T0]:"8:15","2026-12-11":"8:00"}};
+ assert.equal(R(V(st),"wake").t,"8:15");assert.equal(V(st).wakeGoal,495);
+ assert.equal(R(V({...st,date:"2026-12-11"}),"wake").t,"8:00");
+ assert.equal(R(V({...st,date:"2026-12-12"}),"wake").t,"6:45");assert.equal(V({...st,date:"2026-12-12"}).wakeGoal,405);
+ assert.equal(st.me.rows.wake.t,"6:45");
+ const ed=run(st,{a:"edit",k:"wake"},{a:"ef",k:"wake",f:"t",v:"7:00"});
+ assert.equal(ed.me.rows.wake.at,undefined);assert.equal(R(V(ed),"wake").t,"7:00");
+ assert.deepEqual(C.cleanRow({l:"w",at:{[T0]:"8:15","bad":"x","2026-02-30":"1",[T0.replace("10","11")]:5}}).at,{[T0]:"8:15"});
+ assert.equal(C.cleanRow({l:"w",at:{bad:"x"}}).at,undefined);assert.equal(C.cleanRow({l:"w",at:"8:15"}).at,undefined);
+});
