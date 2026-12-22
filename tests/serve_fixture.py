@@ -81,11 +81,11 @@ def main():
         spec.loader.exec_module(server)
         httpd = []
 
-        class Recorded(server.ThreadingHTTPServer):  # main() builds its own server; keep a handle to stop it
+        class Recorded(server.Server):  # main() builds its own server; keep a handle to stop it
             def __init__(self, *a, **k):
                 super().__init__(*a, **k)
                 httpd.append(self)
-        server.ThreadingHTTPServer = Recorded
+        server.Server = Recorded
 
         def start():
             if httpd:
