@@ -212,15 +212,15 @@ async function shell() {
   check("B4 a used link is refused", (await B.text("#err")).includes("used or has run out"), true);
 
   // B5 picker with two people on one device (the second link arrives as a hash change on the open page)
-  await A.goto(FX.link("sam"));
+  await A.goto(FX.link("jill"));
   await A.until(`document.querySelector("#pair")`);
-  check("B5 the second link is for Sam", await A.text("#pair h1"), "Pair this device as Sam?");
+  check("B5 the second link is for Jill", await A.text("#pair h1"), "Pair this device as Jill?");
   await A.click("#claim");
-  await A.until(`document.querySelector("#day")?.dataset.user==="sam"`);
-  check("B5 Sam's view and icon load", await A.ev(`[document.documentElement.dataset.style,document.querySelector("#ico").getAttribute("href")]`), ["diary", "static/icons/diary.svg"]);
+  await A.until(`document.querySelector("#day")?.dataset.user==="jill"`);
+  check("B5 Jill's view and icon load", await A.ev(`[document.documentElement.dataset.style,document.querySelector("#ico").getAttribute("href")]`), ["diary", "static/icons/diary.svg"]);
   await A.reload();
   await A.until(`document.querySelector("#pick")`);
-  check("B5 a device paired for two people asks who", await A.ev(`[...document.querySelectorAll("#pick button")].map(b=>b.textContent)`), ["Alex", "Sam"]);
+  check("B5 a device paired for two people asks who", await A.ev(`[...document.querySelectorAll("#pick button")].map(b=>b.textContent)`), ["Alex", "Jill"]);
   await A.click('[data-a=who][data-k=alex]');
   await A.until(`document.querySelector("#day")?.dataset.user==="alex"`);
   await A.click("[data-a=switch]");
@@ -286,17 +286,17 @@ async function shell() {
   await A.click('[data-a=go][data-k=day]');
   await A.click("[data-a=switch]");
   await A.until(`document.querySelector("#pick")`);
-  await A.click('[data-a=who][data-k=sam]');
-  await A.until(`document.querySelector("#day")?.dataset.user==="sam"`);
+  await A.click('[data-a=who][data-k=jill]');
+  await A.until(`document.querySelector("#day")?.dataset.user==="jill"`);
   await A.click('[data-a=go][data-k=devices]');
   await A.until(`document.querySelectorAll("#devices li").length===1`);
   const mine = await A.ev(`document.querySelector("#devices li").dataset.id`);
   await A.click(`[data-a=rmdev][data-k="${mine}"]`);
   await A.click(`[data-a=rmok][data-k="${mine}"]`);
   await A.until(`document.querySelector("#day")?.dataset.user==="alex"`);
-  check("B12 signing out opens the person still paired", await A.text("#toast"), "Signed out of Sam on this device.");
+  check("B12 signing out opens the person still paired", await A.text("#toast"), "Signed out of Jill on this device.");
   check("B12 api/me lists only Alex", await A.ev(`fetch("api/me").then(r=>r.json()).then(a=>a.map(p=>p.id))`), ["alex"]);
-  check("B12 Sam's local data is gone", await lsKeys(A, "sam"), []);
+  check("B12 Jill's local data is gone", await lsKeys(A, "jill"), []);
 
   // B13 a new version on the server shows a reload notice
   appendFileSync(join(FX.app, "static", "app.mjs"), "\n// changed by the browser test\n");

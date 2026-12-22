@@ -201,7 +201,7 @@ const backupBtns=`<button class="lk" data-a="backup">${ic("down")}download backu
 /* ---------------- plan rows ---------------- */
 const rcls=(s,r)=>[r.kind==="info"&&"info",counted(r)&&isDone(s,r)&&"done",away(s,r)&&"skipped",r.now&&"now"].filter(Boolean).join(" ");
 const who=(s,id)=>String(s.people[id]||id||"?"); // a user id -> that person's name
-// who took the dogs out: "Alex", or "Alex 3, Sam 1" once both did
+// who took the dogs out: "Alex", or "Alex 3, Jill 1" once both did
 const pawWho=(s,by)=>{const n={};by.forEach(u=>n[u]=(n[u]||0)+1);const ks=Object.keys(n);return ks.map(u=>esc(who(s,u))+(ks.length>1?" "+n[u]:"")).join(", ")};
 function ctl(s,r){const K=esc(r.k);
  if(r.kind==="info")return '<span class="ref">ref</span>';

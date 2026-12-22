@@ -1,4 +1,4 @@
-# pawday
+# <img src="static/icons/sheet.svg" width="34" alt=""> pawday
 
 A daily plan for two people, on their own server. There are no accounts and no passwords. You pair a phone with a
 one-time link.
@@ -51,12 +51,12 @@ one under **my devices → pair a new device**, and remove a lost device from th
 You need Python 3.12 or newer. In a clone of this repository:
 
 ```sh
-cp -r config.example config          # two made-up people: alex (sheet) and sam (diary)
+cp -r config.example config          # two made-up people: alex (sheet) and jill (diary)
 python3 server.py pair alex          # prints a one-time link
 python3 server.py                    # serves http://127.0.0.1:8377
 ```
 
-Open the printed link in your browser. To be sam as well, use a private window and `python3 server.py pair sam`.
+Open the printed link in your browser. To be jill as well, use a private window and `python3 server.py pair jill`.
 
 ## What's in it
 

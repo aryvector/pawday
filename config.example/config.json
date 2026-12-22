@@ -22,8 +22,8 @@
       ],
       "stickers": []
     },
-    "sam": {
-      "name": "Sam",
+    "jill": {
+      "name": "Jill",
       "style": "diary",
       "accent": "#ff8fb1",
       "features": ["log", "stickers"],
