@@ -3,8 +3,8 @@
   "base": "",
   "port": 8377,
   "users": {
-    "alex": {
-      "name": "Alex",
+    "leon": {
+      "name": "Leon",
       "style": "sheet",
       "accent": "#c6ff00",
       "features": [],

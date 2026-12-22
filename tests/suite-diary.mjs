@@ -449,7 +449,7 @@ export default async function diary(T) {
   await A.submit("form[data-f=paste]", {link: "hello"});
   check("G2 pasted text that is no link", (await A.text("#err")).includes("isn't a pairing link"), true);
   check("G2 contrast, tap targets, names", [await A.ev(CONTRAST("#app *")), await A.ev(TAPS), await A.ev(NAMES)], [[], [], []]);
-  await A.goto(FX.link("alex"));
+  await A.goto(FX.link("leon"));
   await A.until(`document.querySelector("#claim")`);
   await A.click("#claim");
   await A.until(`document.querySelector("[data-a=switch]")`);
@@ -460,12 +460,12 @@ export default async function diary(T) {
   check("G3 two people on one device: switch user in the menu", (await texts(".menu .mi")).includes("switch user"), true);
   await A.click("[data-a=switch]");
   await A.until(`document.querySelector(".who")`);
-  check("G3 the picker", [await texts(".who b"), await A.ev(CONTRAST("#app *")), await A.ev(TAPS), await A.ev(NAMES)], [["Alex", "Jill"], [], [], []]);
+  check("G3 the picker", [await texts(".who b"), await A.ev(CONTRAST("#app *")), await A.ev(TAPS), await A.ev(NAMES)], [["Leon", "Jill"], [], [], []]);
   await A.click(`[data-a=who][data-k=${U}]`);
   await A.until(`document.querySelector(".hello")`);
   // leave the other person's devices as they were
-  check("G3 sign this device out for Alex again", await A.ev(`(async()=>{const d=await (await fetch("api/u/alex/devices")).json(),me=d.find(x=>x.me);
-    return (await fetch("api/u/alex/devices/"+me.id,{method:"DELETE",headers:{"Content-Type":"application/json"}})).status})()`), 204);
+  check("G3 sign this device out for Leon again", await A.ev(`(async()=>{const d=await (await fetch("api/u/leon/devices")).json(),me=d.find(x=>x.me);
+    return (await fetch("api/u/leon/devices/"+me.id,{method:"DELETE",headers:{"Content-Type":"application/json"}})).status})()`), 204);
   await reload();
 
   /* ---------------- accessibility, every screen, day and night ---------------- */

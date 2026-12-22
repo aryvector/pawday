@@ -192,17 +192,17 @@ class Store(ServerCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.c = {"alex": cls.s.pair("alex"), "jill": cls.s.pair("jill")}
+        cls.c = {"leon": cls.s.pair("leon"), "jill": cls.s.pair("jill")}
 
-    def patch(self, body, who="alex"):
+    def patch(self, body, who="leon"):
         return self.s.req("PATCH", state_url(who), body, cookie=self.c[who])
 
-    def state(self, who="alex"):
+    def state(self, who="leon"):
         r = self.s.req("GET", state_url(who), cookie=self.c[who])
         self.assertEqual(r.status, 200)
         return r.json()
 
-    def bad(self, body, who="alex", code=400):
+    def bad(self, body, who="leon", code=400):
         before = self.state(who)
         r = self.patch(body, who)
         self.assertEqual(r.status, code, (body, r.body))
@@ -242,20 +242,20 @@ class Store(ServerCase):
     def test_s04_poll_returns_204_when_nothing_changed(self):
         """S4: GET state?me=<rev>&sh=<rev> is 204 when both revs match, 200 with both documents otherwise."""
         doc = self.state()
-        url = f"{state_url('alex')}?me={doc['me']['rev']}&sh={doc['shared']['rev']}"
-        r = self.s.req("GET", url, cookie=self.c["alex"])
+        url = f"{state_url('leon')}?me={doc['me']['rev']}&sh={doc['shared']['rev']}"
+        r = self.s.req("GET", url, cookie=self.c["leon"])
         self.assertEqual((r.status, r.body), (204, b""))
         self.patch({"shared": {"days": {"2026-12-03": {"cnt": {"dogs": 1}}}}}, who="jill")
-        r = self.s.req("GET", url, cookie=self.c["alex"])
+        r = self.s.req("GET", url, cookie=self.c["leon"])
         self.assertEqual(r.status, 200)
         self.assertEqual(set(r.json()), {"me", "shared"})
-        self.assertEqual(self.s.req("GET", state_url("alex") + "?me=x&sh=-1", cookie=self.c["alex"]).status, 200)
+        self.assertEqual(self.s.req("GET", state_url("leon") + "?me=x&sh=-1", cookie=self.c["leon"]).status, 200)
 
     def test_s05_writes_are_atomic_and_persist(self):
         """S5: the file on disk equals the served document, no .tmp is left, and a restart keeps the data."""
         self.patch({"me": {"prefs": {"theme": "light"}}})
         served = self.state()["me"]
-        with open(os.path.join(self.s.data, "alex.json"), encoding="utf-8") as f:
+        with open(os.path.join(self.s.data, "leon.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), served)
         self.assertEqual(glob.glob(os.path.join(self.s.data, "**", "*.tmp"), recursive=True), [])
         self.s.stop()
@@ -267,18 +267,18 @@ class Store(ServerCase):
         self.patch({"me": {"prefs": {"flen": 25}}})
         copies = os.path.join(self.s.data, "copies")
         os.makedirs(copies, exist_ok=True)
-        for p in glob.glob(os.path.join(copies, "alex.json.*")):
+        for p in glob.glob(os.path.join(copies, "leon.json.*")):
             os.remove(p)
         for i in range(35):
-            with open(os.path.join(copies, f"alex.json.2001-01-{i + 1:02d}" if i < 31 else
-                                   f"alex.json.2001-02-{i - 30:02d}"), "w") as f:
+            with open(os.path.join(copies, f"leon.json.2001-01-{i + 1:02d}" if i < 31 else
+                                   f"leon.json.2001-02-{i - 30:02d}"), "w") as f:
                 f.write("{}")
         self.patch({"me": {"prefs": {"flen": 30}}})
-        kept = sorted(os.path.basename(p) for p in glob.glob(os.path.join(copies, "alex.json.????-??-??")))
+        kept = sorted(os.path.basename(p) for p in glob.glob(os.path.join(copies, "leon.json.????-??-??")))
         self.assertEqual(len(kept), 30)
-        self.assertEqual(kept[-1], "alex.json." + today())
-        self.assertEqual(kept[0], "alex.json.2001-01-07")
-        with open(os.path.join(copies, "alex.json." + today()), encoding="utf-8") as f:
+        self.assertEqual(kept[-1], "leon.json." + today())
+        self.assertEqual(kept[0], "leon.json.2001-01-07")
+        with open(os.path.join(copies, "leon.json." + today()), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["prefs"]["flen"], 25, "the copy holds the state before the write")
 
     def test_s07_field_limits(self):
@@ -360,8 +360,8 @@ class Store(ServerCase):
         for body in (b"not json", b'{"me":{"prefs":{"flen":NaN}}}', b"[" * 100000 + b"]" * 100000, b"[]",
                      b'"me"', b"{}", b"\xff\xfe"):
             self.bad(body)
-        r = self.s.headers_only("PATCH", state_url("alex"), {
-            "Origin": self.s.origin, "Content-Type": "application/json", "Cookie": self.c["alex"],
+        r = self.s.headers_only("PATCH", state_url("leon"), {
+            "Origin": self.s.origin, "Content-Type": "application/json", "Cookie": self.c["leon"],
             "Content-Length": str(256 * 1024 + 1)})
         self.assertEqual(r.status, 413)
         big = {"me": {"days": {"2026-12-09": {"note": "x" * 280}}}}
@@ -375,11 +375,11 @@ class Store(ServerCase):
         self.assertEqual(self.state(), before)
         r = self.patch({"me": {"rows": {"dogs": None}},
                         "shared": {"rows": {"pills": {"l": "Pills", "kind": "tick"}},
-                                   "days": {"2026-12-10": {"ticks": {"pills": "alex"}, "paws": {"dogs": {"o1": "alex", "o2": "jill"}}}}}})
+                                   "days": {"2026-12-10": {"ticks": {"pills": "leon"}, "paws": {"dogs": {"o1": "leon", "o2": "jill"}}}}}})
         self.assertEqual(r.status, 200, r.body)
         self.assertEqual(r.json(), {"me": before["me"]["rev"] + 1, "shared": before["shared"]["rev"] + 1})
         self.bad({"shared": {"days": {"2026-12-10": {"paws": {"dogs": {"o1": "zed"}}}}}})
-        self.bad({"shared": {"days": {"2026-12-10": {"paws": {"dogs": ["alex"]}}}}})
+        self.bad({"shared": {"days": {"2026-12-10": {"paws": {"dogs": ["leon"]}}}}})
         self.bad({"shared": {"days": {"2026-12-10": {"mood": 3}}}})
 
     def test_s14_log_accepted_for_every_user(self):
@@ -412,7 +412,7 @@ class Store(ServerCase):
 
     def test_s16_types_filter_and_theme_for_every_user(self):
         """S16: rows take a per-row day-type filter and prefs.theme works for both styles."""
-        for who in ("alex", "jill"):
+        for who in ("leon", "jill"):
             r = self.patch({"me": {"rows": {"lunch": {"l": "Pack lunch", "kind": "tick", "types": ["office"]}},
                                    "prefs": {"theme": "dark"}, "days": {"2026-12-11": {"type": "office"}}}}, who)
             self.assertEqual(r.status, 200, r.body)
@@ -423,7 +423,7 @@ class Store(ServerCase):
 class Auth(ServerCase):
     def test_s17_cli_prints_a_one_time_link(self):
         """S17: `server.py pair <user>` prints <origin><base>/#p=<43 chars>; only the token's SHA-256 is on disk."""
-        link, token = self.s.link("alex")
+        link, token = self.s.link("leon")
         self.assertRegex(link, r"^http://127\.0\.0\.1:\d+/plan/#p=[A-Za-z0-9_-]{43}$")
         self.assertTrue(os.path.exists(link_file(self.s, token)))
         self.assertNotIn(token, everything_on_disk(self.s.data))
@@ -443,10 +443,10 @@ class Auth(ServerCase):
 
     def test_s19_claim_sets_the_cookie_once(self):
         """S19: claim sets an HttpOnly SameSite=Strict cookie for the base path; the second claim gets 404."""
-        _, token = self.s.link("alex")
-        r = self.s.claim(token, "Alex laptop", "laptop")
-        self.assertEqual((r.status, r.json()), (200, {"user": "alex"}))
-        self.assertRegex(r.headers["set-cookie"], r"^day-alex=[A-Za-z0-9_-]{43}; Path=/plan; HttpOnly; "
+        _, token = self.s.link("leon")
+        r = self.s.claim(token, "Leon laptop", "laptop")
+        self.assertEqual((r.status, r.json()), (200, {"user": "leon"}))
+        self.assertRegex(r.headers["set-cookie"], r"^day-leon=[A-Za-z0-9_-]{43}; Path=/plan; HttpOnly; "
                                                   r"SameSite=Strict; Max-Age=34560000$")
         device_token = r.headers["set-cookie"].split(";")[0].split("=", 1)[1]
         disk = everything_on_disk(self.s.data)
@@ -455,53 +455,53 @@ class Auth(ServerCase):
         self.assertEqual(self.s.claim(token).status, 404)
         self.assertEqual(self.s.peek(token).status, 404)
         self.assertFalse(os.path.exists(link_file(self.s, token)))
-        self.assertEqual(self.s.req("GET", state_url("alex"), cookie=f"day-alex={device_token}").status, 200)
+        self.assertEqual(self.s.req("GET", state_url("leon"), cookie=f"day-leon={device_token}").status, 200)
 
     def test_s20_expired_link_is_404(self):
         """S20: a link older than 15 minutes gets 404 on peek and claim, and its file is removed."""
-        _, token = self.s.link("alex", now=time.time() - 16 * 60)
+        _, token = self.s.link("leon", now=time.time() - 16 * 60)
         self.assertEqual(self.s.peek(token).status, 404)
         self.assertEqual(self.s.claim(token).status, 404)
         self.assertFalse(os.path.exists(link_file(self.s, token)))
 
     def test_s21_bad_cookies_are_401(self):
         """S21: no cookie, a made-up token, junk, or a token under the wrong user's name: 401."""
-        alex = self.s.pair("alex")
-        token = alex.split("=", 1)[1]
-        for cookie in (None, "day-alex=" + "A" * 43, "day-alex=junk", "day-jill=" + token, "day-alex=",
-                       "__Secure-day-alex=" + token, "day-alex" + token):
-            self.assertEqual(self.s.req("GET", state_url("alex"), cookie=cookie).status, 401, cookie)
-        self.assertEqual(self.s.req("GET", state_url("alex"), cookie=f"other=1; {alex}; x=2").status, 200)
+        leon = self.s.pair("leon")
+        token = leon.split("=", 1)[1]
+        for cookie in (None, "day-leon=" + "A" * 43, "day-leon=junk", "day-jill=" + token, "day-leon=",
+                       "__Secure-day-leon=" + token, "day-leon" + token):
+            self.assertEqual(self.s.req("GET", state_url("leon"), cookie=cookie).status, 401, cookie)
+        self.assertEqual(self.s.req("GET", state_url("leon"), cookie=f"other=1; {leon}; x=2").status, 200)
 
     def test_s22_removed_device_is_out_at_once(self):
         """S22: removing another device locks it out on its next request; removing yourself clears the cookie."""
-        one, two = self.s.pair("alex", "one"), self.s.pair("alex", "two")
-        devs = self.s.req("GET", f"{BASE}/api/u/alex/devices", cookie=one).json()
+        one, two = self.s.pair("leon", "one"), self.s.pair("leon", "two")
+        devs = self.s.req("GET", f"{BASE}/api/u/leon/devices", cookie=one).json()
         two_id = next(d["id"] for d in devs if d["name"] == "two")
         one_id = next(d["id"] for d in devs if d["name"] == "one")
-        r = self.s.req("DELETE", f"{BASE}/api/u/alex/devices/{two_id}", cookie=one)
+        r = self.s.req("DELETE", f"{BASE}/api/u/leon/devices/{two_id}", cookie=one)
         self.assertEqual(r.status, 204)
         self.assertNotIn("set-cookie", r.headers)
-        self.assertEqual(self.s.req("GET", state_url("alex"), cookie=two).status, 401)
-        r = self.s.req("DELETE", f"{BASE}/api/u/alex/devices/{one_id}", cookie=one)
+        self.assertEqual(self.s.req("GET", state_url("leon"), cookie=two).status, 401)
+        r = self.s.req("DELETE", f"{BASE}/api/u/leon/devices/{one_id}", cookie=one)
         self.assertEqual(r.status, 204)
-        self.assertEqual(r.headers["set-cookie"], "day-alex=; Path=/plan; HttpOnly; SameSite=Strict; Max-Age=0")
-        self.assertEqual(self.s.req("GET", state_url("alex"), cookie=one).status, 401)
-        self.assertEqual(self.s.req("DELETE", f"{BASE}/api/u/alex/devices/{one_id}", cookie=self.s.pair("alex")).status,
+        self.assertEqual(r.headers["set-cookie"], "day-leon=; Path=/plan; HttpOnly; SameSite=Strict; Max-Age=0")
+        self.assertEqual(self.s.req("GET", state_url("leon"), cookie=one).status, 401)
+        self.assertEqual(self.s.req("DELETE", f"{BASE}/api/u/leon/devices/{one_id}", cookie=self.s.pair("leon")).status,
                          404, "an unknown device id is 404")
 
     def test_s23_me_lists_only_paired_profiles(self):
         """S23: api/me is [] unpaired and lists exactly the profiles this browser holds a valid cookie for."""
         self.assertEqual(self.s.req("GET", BASE + "/api/me").json(), [])
-        alex, jill = self.s.pair("alex"), self.s.pair("jill")
-        one = self.s.req("GET", BASE + "/api/me", cookie=alex).json()
-        self.assertEqual([p["id"] for p in one], ["alex"])
+        leon, jill = self.s.pair("leon"), self.s.pair("jill")
+        one = self.s.req("GET", BASE + "/api/me", cookie=leon).json()
+        self.assertEqual([p["id"] for p in one], ["leon"])
         self.assertEqual(set(one[0]), {"id", "name", "style", "accent", "features", "dayTypes", "starter",
                                        "stickers", "people"})
-        self.assertEqual(one[0]["people"], {"alex": "Alex", "jill": "Jill"})
+        self.assertEqual(one[0]["people"], {"leon": "Leon", "jill": "Jill"})
         self.assertEqual(one[0]["stickers"], [])
-        both = self.s.req("GET", BASE + "/api/me", cookie=f"{alex}; {jill}").json()
-        self.assertEqual([p["id"] for p in both], ["alex", "jill"])
+        both = self.s.req("GET", BASE + "/api/me", cookie=f"{leon}; {jill}").json()
+        self.assertEqual([p["id"] for p in both], ["leon", "jill"])
         self.assertEqual(both[1]["stickers"], [[50, 40, 1.5], [0, 0, 1]])
         self.assertNotIn(b"a.png", self.s.req("GET", BASE + "/api/me", cookie=jill).body, "file names stay private")
 
@@ -540,19 +540,19 @@ class Auth(ServerCase):
 
     def test_s26_device_list(self):
         """S26: devices lists only the user's own devices, without hashes, marking the asking device."""
-        alex = self.s.pair("alex", "list-me")
-        devs = self.s.req("GET", f"{BASE}/api/u/alex/devices", cookie=alex).json()
+        leon = self.s.pair("leon", "list-me")
+        devs = self.s.req("GET", f"{BASE}/api/u/leon/devices", cookie=leon).json()
         self.assertTrue(devs)
         for d in devs:
             self.assertEqual(set(d), {"id", "name", "kind", "paired", "seen", "me"})
         self.assertEqual([d["name"] for d in devs if d["me"]], ["list-me"])
         with open(os.path.join(self.s.data, "devices.json"), encoding="utf-8") as f:
             users = {d["user"] for i, d in json.load(f).items() if i in {x["id"] for x in devs}}
-        self.assertEqual(users, {"alex"})
+        self.assertEqual(users, {"leon"})
 
     def test_s27_claim_body_is_checked(self):
         """S27: claim needs a name of 1-30 characters and a known device kind; a refused claim keeps the link."""
-        _, token = self.s.link("alex")
+        _, token = self.s.link("leon")
         for extra in ({"name": ""}, {"name": "x" * 31}, {"kind": "toaster"}, {"kind": None}, {"admin": True}):
             r = self.s.claim(token, **{"name": "ok", "kind": "phone", **extra})
             self.assertEqual(r.status, 400, extra)
@@ -565,16 +565,16 @@ class Renewal(unittest.TestCase):
         t = int(time.time())
         s = Server(now=t)
         try:
-            _, token = s.link("alex", now=t)
+            _, token = s.link("leon", now=t)
             cookie = s.claim(token).headers["set-cookie"].split(";")[0]
-            self.assertNotIn("set-cookie", s.req("GET", state_url("alex"), cookie=cookie).headers)
+            self.assertNotIn("set-cookie", s.req("GET", state_url("leon"), cookie=cookie).headers)
             s.stop()
             s.start(now=t + 7200)
-            r = s.req("GET", state_url("alex"), cookie=cookie)
+            r = s.req("GET", state_url("leon"), cookie=cookie)
             self.assertEqual(r.headers["set-cookie"], cookie + "; Path=/plan; HttpOnly; SameSite=Strict; "
                                                                "Max-Age=34560000")
-            self.assertNotIn("set-cookie", s.req("GET", state_url("alex"), cookie=cookie).headers)
-            self.assertEqual(s.req("GET", f"{BASE}/api/u/alex/devices", cookie=cookie).json()[0]["seen"], t + 7200)
+            self.assertNotIn("set-cookie", s.req("GET", state_url("leon"), cookie=cookie).headers)
+            self.assertEqual(s.req("GET", f"{BASE}/api/u/leon/devices", cookie=cookie).json()[0]["seen"], t + 7200)
         finally:
             s.close()
 
@@ -601,7 +601,7 @@ class Csrf(ServerCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.alex = cls.s.pair("alex")
+        cls.leon = cls.s.pair("leon")
 
     def test_s30_non_get_needs_origin_json_and_same_origin_fetch(self):
         """S30: PATCH/PUT/POST/DELETE need Origin == config origin, JSON content type, Sec-Fetch-Site same-origin."""
@@ -610,27 +610,27 @@ class Csrf(ServerCase):
                         {"Origin": self.s.origin + "/"}, {"Content-Type": "text/plain"}, {"Content-Type": None},
                         {"Content-Type": "application/x-www-form-urlencoded"}, {"Sec-Fetch-Site": "cross-site"},
                         {"Sec-Fetch-Site": "same-site"}, {"Sec-Fetch-Site": "none"}):
-            r = self.s.req("PATCH", state_url("alex"), body, cookie=self.alex, headers=headers)
+            r = self.s.req("PATCH", state_url("leon"), body, cookie=self.leon, headers=headers)
             self.assertEqual(r.status, 403, headers)
         for headers in ({"Sec-Fetch-Site": "same-origin"}, {"Content-Type": "application/json; charset=utf-8"}):
-            self.assertEqual(self.s.req("PATCH", state_url("alex"), body, cookie=self.alex, headers=headers).status, 200)
-        _, token = self.s.link("alex")
+            self.assertEqual(self.s.req("PATCH", state_url("leon"), body, cookie=self.leon, headers=headers).status, 200)
+        _, token = self.s.link("leon")
         r = self.s.req("POST", BASE + "/api/pair/claim", {"token": token, "name": "x", "kind": "phone"},
                        headers={"Origin": "https://evil.example"})
         self.assertEqual(r.status, 403)
         self.assertEqual(self.s.peek(token).status, 200, "a refused claim does not use up the link")
-        devs = self.s.req("GET", f"{BASE}/api/u/alex/devices", cookie=self.alex).json()
-        r = self.s.req("DELETE", f"{BASE}/api/u/alex/devices/{devs[0]['id']}", cookie=self.alex,
+        devs = self.s.req("GET", f"{BASE}/api/u/leon/devices", cookie=self.leon).json()
+        r = self.s.req("DELETE", f"{BASE}/api/u/leon/devices/{devs[0]['id']}", cookie=self.leon,
                        headers={"Origin": None})
         self.assertEqual(r.status, 403)
-        self.assertEqual(self.s.req("PUT", state_url("alex"), {}, cookie=self.alex, csrf=False).status, 403)
+        self.assertEqual(self.s.req("PUT", state_url("leon"), {}, cookie=self.leon, csrf=False).status, 403)
 
 
 class Idor(ServerCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.alex, cls.jill = cls.s.pair("alex"), cls.s.pair("jill")
+        cls.leon, cls.jill = cls.s.pair("leon"), cls.s.pair("jill")
         cls.sam_device = cls.s.req("GET", f"{BASE}/api/u/jill/devices", cookie=cls.jill).json()[0]["id"]
 
     def routes(self, user):
@@ -644,29 +644,29 @@ class Idor(ServerCase):
 
     def test_s31_every_user_route_refuses_the_other_user(self):
         """S31: every user route and method with the other user's cookie (either name), or an unknown user: 401."""
-        alex_token = self.alex.split("=", 1)[1]
-        for cookie in (self.alex, "day-jill=" + alex_token, f"{self.alex}; day-jill=junk"):
+        alex_token = self.leon.split("=", 1)[1]
+        for cookie in (self.leon, "day-jill=" + alex_token, f"{self.leon}; day-jill=junk"):
             for method, path, body in self.routes("jill"):
                 r = self.s.req(method, path, body, cookie=cookie)
                 self.assertEqual(r.status, 401, (method, path, cookie[:8]))
         for method, path, body in self.routes("zed"):
-            self.assertEqual(self.s.req(method, path, body, cookie=self.alex).status, 401, (method, path))
+            self.assertEqual(self.s.req(method, path, body, cookie=self.leon).status, 401, (method, path))
         self.assertEqual(self.s.req("GET", state_url("jill"), cookie=self.jill).status, 200, "jill unaffected")
         self.assertEqual(self.s.req("GET", f"{BASE}/api/u/jill/devices", cookie=self.jill).json()[0]["id"],
                          self.sam_device)
 
     def test_s32_cannot_remove_the_other_users_device_via_own_path(self):
-        """S32: DELETE /api/u/alex/devices/<jill's device> with alex's cookie is 404 and jill stays signed in."""
-        r = self.s.req("DELETE", f"{BASE}/api/u/alex/devices/{self.sam_device}", cookie=self.alex)
+        """S32: DELETE /api/u/leon/devices/<jill's device> with leon's cookie is 404 and jill stays signed in."""
+        r = self.s.req("DELETE", f"{BASE}/api/u/leon/devices/{self.sam_device}", cookie=self.leon)
         self.assertEqual(r.status, 404)
         self.assertEqual(self.s.req("GET", state_url("jill"), cookie=self.jill).status, 200)
 
     def test_s33_restore_and_patch_never_reach_the_other_document(self):
-        """S33: alex's PUT and PATCH change only alex's file and shared.json, never jill.json."""
+        """S33: leon's PUT and PATCH change only leon's file and shared.json, never jill.json."""
         self.s.req("PATCH", state_url("jill"), {"me": {"prefs": {"theme": "dark"}}}, cookie=self.jill)
         before = self.s.req("GET", state_url("jill"), cookie=self.jill).json()["me"]
-        self.s.req("PATCH", state_url("alex"), {"me": {"prefs": {"theme": "light"}}}, cookie=self.alex)
-        self.s.req("PUT", state_url("alex"), {"rows": {}, "order": [], "prefs": {}, "days": {}}, cookie=self.alex)
+        self.s.req("PATCH", state_url("leon"), {"me": {"prefs": {"theme": "light"}}}, cookie=self.leon)
+        self.s.req("PUT", state_url("leon"), {"rows": {}, "order": [], "prefs": {}, "days": {}}, cookie=self.leon)
         self.assertEqual(self.s.req("GET", state_url("jill"), cookie=self.jill).json()["me"], before)
 
 
@@ -674,7 +674,7 @@ class Routes(ServerCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.alex, cls.jill = cls.s.pair("alex"), cls.s.pair("jill")
+        cls.leon, cls.jill = cls.s.pair("leon"), cls.s.pair("jill")
 
     def assert_security(self, r, cache):
         for k, v in SECURITY.items():
@@ -689,9 +689,9 @@ class Routes(ServerCase):
         self.assertEqual((r.status, r.body, r.headers["content-type"]), (200, PNG, "image/png"))
         self.assert_security(r, "private, max-age=86400")
         self.assertEqual(self.s.req("GET", f"{BASE}/api/u/jill/stickers/0").status, 401)
-        self.assertEqual(self.s.req("GET", f"{BASE}/api/u/jill/stickers/0", cookie=self.alex).status, 401)
-        self.assertEqual(self.s.req("GET", f"{BASE}/api/u/alex/stickers/0", cookie=self.alex).status, 404,
-                         "alex has no stickers feature")
+        self.assertEqual(self.s.req("GET", f"{BASE}/api/u/jill/stickers/0", cookie=self.leon).status, 401)
+        self.assertEqual(self.s.req("GET", f"{BASE}/api/u/leon/stickers/0", cookie=self.leon).status, 404,
+                         "leon has no stickers feature")
         for n in ("1", "2", "9999", "-1", "a.png", "../config.json", "..%2f..%2fconfig%2fconfig.json", "0/",
                   "00000", "%30"):
             self.assertEqual(self.s.req("GET", f"{BASE}/api/u/jill/stickers/{n}", cookie=self.jill).status, 404, n)
@@ -709,8 +709,8 @@ class Routes(ServerCase):
                      "/server.py", "/static//etc/passwd", "/static/fonts/../app.mjs", "/static\\..\\server.py",
                      "/static/", "/static", "/static/.hidden.mjs", "/static/notes.txt", "/static/APP.mjs",
                      "/static/app.mjs/", "/static/app.mjs%00", "/index.html", "/static/%61pp.mjs",
-                     "/../config/config.json", "/api", "/api/", "/api/u/alex", "/api/u/alex/state/x"):
-            self.assertEqual(self.s.req("GET", BASE + path, cookie=self.alex).status, 404, path)
+                     "/../config/config.json", "/api", "/api/", "/api/u/leon", "/api/u/leon/state/x"):
+            self.assertEqual(self.s.req("GET", BASE + path, cookie=self.leon).status, 404, path)
 
     def test_s36_etag_and_head(self):
         """S36: static files carry an ETag and answer If-None-Match with 304; HEAD gives headers without a body."""
@@ -727,10 +727,10 @@ class Routes(ServerCase):
         """S37: every response class carries the security headers; static no-cache, API and errors no-store."""
         self.assert_security(self.s.req("GET", BASE + "/"), "no-cache")
         self.assert_security(self.s.req("GET", BASE + "/static/app.mjs"), "no-cache")
-        for r in (self.s.req("GET", BASE + "/api/me"), self.s.req("GET", state_url("alex"), cookie=self.alex),
-                  self.s.req("GET", state_url("alex")), self.s.req("GET", BASE + "/nope"), self.s.req("GET", "/"),
+        for r in (self.s.req("GET", BASE + "/api/me"), self.s.req("GET", state_url("leon"), cookie=self.leon),
+                  self.s.req("GET", state_url("leon")), self.s.req("GET", BASE + "/nope"), self.s.req("GET", "/"),
                   self.s.req("POST", BASE + "/api/me", {}), self.s.req("GET", BASE),
-                  self.s.req("PATCH", state_url("alex"), b"junk", cookie=self.alex),
+                  self.s.req("PATCH", state_url("leon"), b"junk", cookie=self.leon),
                   self.s.req("OPTIONS", BASE + "/api/me")):
             self.assert_security(r, "no-store")
             if r.status not in (204, 304, 308):
@@ -739,11 +739,11 @@ class Routes(ServerCase):
 
     def test_s38_wrong_method_is_405(self):
         """S38: a known route with a method it does not take: 405 with an Allow header."""
-        for method, path, allow in (("POST", "/api/me", "GET"), ("DELETE", "/api/u/alex/state", "GET, PATCH, PUT"),
+        for method, path, allow in (("POST", "/api/me", "GET"), ("DELETE", "/api/u/leon/state", "GET, PATCH, PUT"),
                                     ("GET", "/api/pair/claim", "POST"), ("PUT", "/static/app.mjs", "GET, HEAD"),
                                     ("POST", "/", "GET, HEAD"), ("HEAD", "/api/me", "GET"),
-                                    ("GET", "/api/u/alex/pair", "POST"), ("PATCH", "/api/u/alex/devices", "GET")):
-            r = self.s.req(method, BASE + path, cookie=self.alex)
+                                    ("GET", "/api/u/leon/pair", "POST"), ("PATCH", "/api/u/leon/devices", "GET")):
+            r = self.s.req(method, BASE + path, cookie=self.leon)
             self.assertEqual((r.status, r.headers.get("allow")), (405, allow), (method, path))
 
     def test_s39_only_the_base_path_is_served(self):
@@ -765,14 +765,14 @@ class RootMode(unittest.TestCase):
             self.assertEqual(s.req("GET", "/api/me").json(), [])
             for path in ("/plan", "/plan/", "/plan/api/me", "/static/notes.txt"):
                 self.assertEqual(s.req("GET", path).status, 404, path)
-            link, token = s.link("alex")
+            link, token = s.link("leon")
             self.assertEqual(link, f"{s.origin}/#p={token}")
             r = s.req("POST", "/api/pair/claim", {"token": token, "name": "phone", "kind": "phone"})
             self.assertEqual(r.status, 200, r.body)
             self.assertIn("; Path=/;", r.headers["set-cookie"])
             cookie = r.headers["set-cookie"].split(";")[0]
-            self.assertEqual(s.req("GET", "/api/u/alex/state", cookie=cookie).status, 200)
-            self.assertEqual(s.req("PATCH", "/api/u/alex/state", {"me": {"prefs": {"theme": "light"}}},
+            self.assertEqual(s.req("GET", "/api/u/leon/state", cookie=cookie).status, 200)
+            self.assertEqual(s.req("PATCH", "/api/u/leon/state", {"me": {"prefs": {"theme": "light"}}},
                                    cookie=cookie).status, 200)
         finally:
             s.close()
@@ -782,13 +782,13 @@ class Restore(ServerCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.alex, cls.jill = cls.s.pair("alex"), cls.s.pair("jill")
+        cls.leon, cls.jill = cls.s.pair("leon"), cls.s.pair("jill")
 
     def put(self, body, who="jill"):
-        return self.s.req("PUT", state_url(who), body, cookie=self.alex if who == "alex" else self.jill)
+        return self.s.req("PUT", state_url(who), body, cookie=self.leon if who == "leon" else self.jill)
 
     def get(self, who="jill"):
-        return self.s.req("GET", state_url(who), cookie=self.alex if who == "alex" else self.jill).json()
+        return self.s.req("GET", state_url(who), cookie=self.leon if who == "leon" else self.jill).json()
 
     def good(self):
         return {"v": 1, "rev": 999, "rows": {"r1": {"l": "Restored <b>row</b>", "kind": "tick"}}, "order": ["r1"],
@@ -846,9 +846,9 @@ class Restore(ServerCase):
 
     def test_s43_restore_with_a_log_for_every_user(self):
         """S43: a restore with a finished log is accepted for a user without the feature too; a bad entry is refused."""
-        self.assertEqual(self.put(self.good(), who="alex").status, 200)
+        self.assertEqual(self.put(self.good(), who="leon").status, 200)
         bad = {**self.good(), "log": {"e1": {"title": "", "type": "book", "date": "2026-01-02"}}}
-        r = self.put(bad, who="alex")
+        r = self.put(bad, who="leon")
         self.assertEqual((r.status, r.json()), (400, {"error": "bad log"}))
 
     def test_s48_refused_requests_are_answered_before_the_body(self):
@@ -886,13 +886,13 @@ class SlowClients(ServerCase):
             super().setUpClass()
         finally:
             del os.environ["DAY_BODY_SECONDS"]
-        cls.alex = cls.s.pair("alex")
+        cls.leon = cls.s.pair("leon")
 
     def test_s49_a_body_must_arrive_within_the_deadline(self):
         """S49: a body that trickles in is cut off after the total deadline (408), though each read is quick."""
         with socket.create_connection(("127.0.0.1", self.s.port), timeout=10) as raw:
-            raw.sendall((f"PATCH {state_url('alex')} HTTP/1.1\r\nHost: x\r\nOrigin: {self.s.origin}\r\n"
-                         f"Content-Type: application/json\r\nCookie: {self.alex}\r\nContent-Length: 100\r\n\r\n").encode())
+            raw.sendall((f"PATCH {state_url('leon')} HTTP/1.1\r\nHost: x\r\nOrigin: {self.s.origin}\r\n"
+                         f"Content-Type: application/json\r\nCookie: {self.leon}\r\nContent-Length: 100\r\n\r\n").encode())
             t = time.monotonic()
             for _ in range(10):  # one byte every 0.3 s until the server answers
                 if select.select([raw], [], [], 0.3)[0]:
@@ -924,12 +924,12 @@ class SlowClients(ServerCase):
 class Logging(ServerCase):
     def test_s46_logs_hold_no_tokens_or_bodies(self):
         """S46: after pairing, patches and errors the server log holds no tokens, cookies or body text."""
-        _, token = self.s.link("alex")
+        _, token = self.s.link("leon")
         cookie = self.s.claim(token).headers["set-cookie"].split(";")[0]
         marker = "MARKER-7f3a"
-        self.s.req("PATCH", state_url("alex"), {"me": {"days": {"2026-12-13": {"note": marker}}}}, cookie=cookie)
-        self.s.req("PATCH", state_url("alex"), {"me": {"evil": marker}}, cookie=cookie)
-        self.s.req("PATCH", state_url("alex"), marker.encode(), cookie=cookie)
+        self.s.req("PATCH", state_url("leon"), {"me": {"days": {"2026-12-13": {"note": marker}}}}, cookie=cookie)
+        self.s.req("PATCH", state_url("leon"), {"me": {"evil": marker}}, cookie=cookie)
+        self.s.req("PATCH", state_url("leon"), marker.encode(), cookie=cookie)
         self.s.req("GET", BASE + "/" + marker, cookie=cookie)
         with socket.create_connection(("127.0.0.1", self.s.port), timeout=5) as raw:
             raw.sendall(f"GET /{marker} BAD/9\r\nCookie: {cookie}\r\n\r\n".encode())

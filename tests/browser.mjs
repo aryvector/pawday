@@ -191,16 +191,16 @@ async function shell() {
   check("B2 pasted text that is no link is refused", (await A.text("#err")).includes("isn't a pairing link"), true);
 
   // B3 pair by link
-  const alex1 = FX.link("alex"), tok = alex1.split("#p=")[1];
+  const alex1 = FX.link("leon"), tok = alex1.split("#p=")[1];
   await A.goto("about:blank");
   await A.goto(alex1);
   await A.until(`document.querySelector("#pair")`);
-  check("B3 the pairing screen names the person", await A.text("#pair h1"), "Pair this device as Alex?");
+  check("B3 the pairing screen names the person", await A.text("#pair h1"), "Pair this device as Leon?");
   check("B3 the token left the address bar", await A.ev("location.hash"), "");
   check("B3 the token is not in localStorage", await A.ev(`JSON.stringify(localStorage).includes(${J(tok)})`), false);
   await A.click("#claim");
   await A.until(`document.querySelector("#day")`);
-  check("B3 the paired device opens Alex's day", await user(A), "alex");
+  check("B3 the paired device opens Leon's day", await user(A), "leon");
   check("B3 the device cookie is httpOnly", await A.ev("document.cookie"), "");
   check("B3 the fixed clock sets the day", (await A.text("#day h1")).includes(DAY), true);
   check("B3 the sheet manifest and icon are in place", await A.ev(`[document.querySelector("#mf").getAttribute("href"),document.querySelector("#ico").getAttribute("href")]`),
@@ -220,19 +220,19 @@ async function shell() {
   check("B5 Jill's view and icon load", await A.ev(`[document.documentElement.dataset.style,document.querySelector("#ico").getAttribute("href")]`), ["diary", "static/icons/diary.svg"]);
   await A.reload();
   await A.until(`document.querySelector("#pick")`);
-  check("B5 a device paired for two people asks who", await A.ev(`[...document.querySelectorAll("#pick button")].map(b=>b.textContent)`), ["Alex", "Jill"]);
-  await A.click('[data-a=who][data-k=alex]');
-  await A.until(`document.querySelector("#day")?.dataset.user==="alex"`);
+  check("B5 a device paired for two people asks who", await A.ev(`[...document.querySelectorAll("#pick button")].map(b=>b.textContent)`), ["Leon", "Jill"]);
+  await A.click('[data-a=who][data-k=leon]');
+  await A.until(`document.querySelector("#day")?.dataset.user==="leon"`);
   await A.click("[data-a=switch]");
   await A.until(`document.querySelector("#pick")`);
-  await A.click('[data-a=who][data-k=alex]');
-  await A.until(`document.querySelector("#day")?.dataset.user==="alex"`);
-  check("B5 switch goes back to the picker and on", await user(A), "alex");
+  await A.click('[data-a=who][data-k=leon]');
+  await A.until(`document.querySelector("#day")?.dataset.user==="leon"`);
+  check("B5 switch goes back to the picker and on", await user(A), "leon");
 
   // B6 a tick reaches the server
   await A.click('[data-a=tick][data-k=wake]');
-  await A.until(`document.querySelector('[data-a=tick][data-k=wake]').getAttribute("aria-pressed")==="true" && !localStorage.getItem("pd:alex:q")`);
-  check("B6 the tick is on the server", (await serverDay(A, "alex")).wake, 1);
+  await A.until(`document.querySelector('[data-a=tick][data-k=wake]').getAttribute("aria-pressed")==="true" && !localStorage.getItem("pd:leon:q")`);
+  check("B6 the tick is on the server", (await serverDay(A, "leon")).wake, 1);
   check("B6 the status says in sync", await A.text("#sync"), "live · in sync");
 
   // B7 offline queue: the server goes away, a change waits, the server comes back, the change is sent
@@ -240,10 +240,10 @@ async function shell() {
   await A.click('[data-a=tick][data-k=bed]');
   await A.until(`document.querySelector("#sync").textContent.startsWith("offline")`);
   check("B7 offline status counts the waiting change", await A.text("#sync"), "offline · 1 changes will sync");
-  check("B7 the change waits in localStorage", await A.ev(`JSON.parse(localStorage.getItem("pd:alex:q")).length`), 1);
+  check("B7 the change waits in localStorage", await A.ev(`JSON.parse(localStorage.getItem("pd:leon:q")).length`), 1);
   await FX.ctl("start");
-  await A.until(`document.querySelector("#sync").textContent==="live · in sync" && !localStorage.getItem("pd:alex:q")`, 15000);
-  check("B7 the queued tick reached the server", (await serverDay(A, "alex")).bed, 1);
+  await A.until(`document.querySelector("#sync").textContent==="live · in sync" && !localStorage.getItem("pd:leon:q")`, 15000);
+  check("B7 the queued tick reached the server", (await serverDay(A, "leon")).bed, 1);
 
   // B8 pairing link with a real QR code
   await A.click('[data-a=go][data-k=devices]');
@@ -262,15 +262,15 @@ async function shell() {
   await B.submit("#unpaired form", {link: "  " + link + " "});
   await B.until(`document.querySelector("#pair")`);
   await B.click("#claim");
-  await B.until(`document.querySelector("#day")?.dataset.user==="alex"`);
-  check("B9 the pasted link pairs a second device", await user(B), "alex");
+  await B.until(`document.querySelector("#day")?.dataset.user==="leon"`);
+  check("B9 the pasted link pairs a second device", await user(B), "leon");
 
   // B10 devices: both listed, remove the other one
   await A.click('[data-a=go][data-k=day]');
   await A.click('[data-a=go][data-k=devices]');
   await A.until(`document.querySelectorAll("#devices li").length===2`);
   const other = await A.ev(`[...document.querySelectorAll("#devices li")].find(li=>!li.textContent.includes("(this device)")).dataset.id`);
-  await B.ev(`localStorage.setItem("pd:alex:probe","1")`);
+  await B.ev(`localStorage.setItem("pd:leon:probe","1")`);
   await A.click(`[data-a=rmdev][data-k="${other}"]`);
   await A.click(`[data-a=rmok][data-k="${other}"]`);
   await A.until(`document.querySelectorAll("#devices li").length===1`);
@@ -280,7 +280,7 @@ async function shell() {
   await B.ev(`dispatchEvent(new Event("focus"))`);
   await B.until(`document.querySelector("#unpaired")`);
   check("B11 the removed device is back at the gate", (await B.text("#err")).includes("signed out"), true);
-  check("B11 its local data for that person is gone", await lsKeys(B, "alex"), []);
+  check("B11 its local data for that person is gone", await lsKeys(B, "leon"), []);
 
   // B12 sign out this device for one person
   await A.click('[data-a=go][data-k=day]');
@@ -293,9 +293,9 @@ async function shell() {
   const mine = await A.ev(`document.querySelector("#devices li").dataset.id`);
   await A.click(`[data-a=rmdev][data-k="${mine}"]`);
   await A.click(`[data-a=rmok][data-k="${mine}"]`);
-  await A.until(`document.querySelector("#day")?.dataset.user==="alex"`);
+  await A.until(`document.querySelector("#day")?.dataset.user==="leon"`);
   check("B12 signing out opens the person still paired", await A.text("#toast"), "Signed out of Jill on this device.");
-  check("B12 api/me lists only Alex", await A.ev(`fetch("api/me").then(r=>r.json()).then(a=>a.map(p=>p.id))`), ["alex"]);
+  check("B12 api/me lists only Leon", await A.ev(`fetch("api/me").then(r=>r.json()).then(a=>a.map(p=>p.id))`), ["leon"]);
   check("B12 Jill's local data is gone", await lsKeys(A, "jill"), []);
 
   // B13 a new version on the server shows a reload notice
@@ -307,13 +307,13 @@ async function shell() {
   await A.click("[data-a=reload]");
   await sleep(300);
   await A.until(`document.querySelector("#day") && !document.querySelector("#update")`);
-  check("B13 after reload the notice is gone", await user(A), "alex");
+  check("B13 after reload the notice is gone", await user(A), "leon");
 
   // B14 CSV and backup downloads
   mkdirSync(dl, {recursive: true});
   await A.downloads(dl);
   await A.click("[data-a=csv]");
-  const csv = join(dl, "alex-day-2026.csv"), bk = join(dl, `alex-day-backup-${DAY}.json`);
+  const csv = join(dl, "leon-day-2026.csv"), bk = join(dl, `leon-day-backup-${DAY}.json`);
   for (let i = 0; i < 50 && !existsSync(csv); i++) await sleep(100);
   check("B14 the CSV downloads", existsSync(csv) && readFileSync(csv, "utf8").startsWith("date,done_pct,"), true);
   await A.click("[data-a=backup]");
@@ -337,7 +337,7 @@ async function shell() {
   await A.until(`(document.querySelector("#toast")||{}).textContent?.startsWith("restored backup from")`);
   check("B15 the hostile label shows as text", await A.text('[data-a=tick][data-k=wake]'), evil);
   check("B15 no element came out of it", await A.ev(`!!document.querySelector("#pwn")`), false);
-  check("B15 the server holds the restored document", await A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>j.me.rows.wake.l)`), evil);
+  check("B15 the server holds the restored document", await A.ev(`fetch("api/u/leon/state").then(r=>r.json()).then(j=>j.me.rows.wake.l)`), evil);
 }
 
 const SUITES = {shell};

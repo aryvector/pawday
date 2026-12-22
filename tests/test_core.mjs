@@ -8,9 +8,9 @@ const {act,applyPatch,diff,viewOf,UI0,addDays} = C;
 const T0="2026-12-10";                                   // a Thursday
 const NOW=new Date(2026,11,10,12,48).getTime();          // 12:48 local time on T0
 const row=(l,o={})=>({l,t:"",kind:"tick",s:"",days:[0,1,2,3,4,5,6],streak:0,goal:0,note:"",links:[],...o});
-const people={alex:"Alex",jill:"Jill"},starter={rows:{wake:row("Get up",{t:"7:00",streak:1}),tea:row("Tea")},order:["wake","tea"]};
+const people={leon:"Leon",jill:"Jill"},starter={rows:{wake:row("Get up",{t:"7:00",streak:1}),tea:row("Tea")},order:["wake","tea"]};
 // the profile shape GET api/me returns
-const A={id:"alex",name:"Alex",style:"sheet",accent:"#336699",features:[],dayTypes:[],starter,stickers:[],people};
+const A={id:"leon",name:"Leon",style:"sheet",accent:"#336699",features:[],dayTypes:[],starter,stickers:[],people};
 const B={id:"jill",name:"Jill",style:"diary",accent:"#993366",features:["log"],dayTypes:[],starter,stickers:[],people};
 const ROWS={wake:row("Wake up",{t:"6:45",streak:1}),walk:row("Morning walk",{t:"7:00–7:30",streak:1}),
  water:row("Water",{kind:"count",n:8,unit:"glasses",streak:1}),work:row("Work",{kind:"info",t:"9:00–5:00",days:[0,1,2,3,4]}),
@@ -256,22 +256,22 @@ test("C19 CSV: one line a day, numbers and checked keys only, no names or notes"
 
 test("C20 shared rows: my tick is stored with my id, the other person's tick shows who, both can untick",()=>{
  const st=run(mk(),{a:"tick",k:"feed"});
- assert.equal(st.shared.days[T0].ticks.feed,"alex");assert.equal(day(st).ticks?.feed,undefined);
+ assert.equal(st.shared.days[T0].ticks.feed,"leon");assert.equal(day(st).ticks?.feed,undefined);
  const sb={...st,profile:B,ui:UI0(T0)},s=V(sb);
- assert.equal(s.ticks.feed,1);assert.equal(s.by.feed,"alex");assert.equal(V(st).by.feed,undefined);
+ assert.equal(s.ticks.feed,1);assert.equal(s.by.feed,"leon");assert.equal(V(st).by.feed,undefined);
  const un=run(sb,{a:"tick",k:"feed"});assert.equal(un.shared.days[T0].ticks.feed,undefined);
  const re=run(un,{a:"tick",k:"feed"});assert.equal(re.shared.days[T0].ticks.feed,"jill");
 });
 
 test("C21 dogs: tap an outing to fill up to it, tap the last again to take it back, shared marks who",()=>{
  const out=st=>{const m=st.shared.days[T0].paws.dogs;return Object.keys(m).sort().map(i=>m[i])};
- let st=run(mk(),{a:"paw",k:"dogs",i:2});assert.deepEqual(out(st),["alex","alex","alex"]);assert.ok(Object.keys(st.shared.days[T0].paws.dogs).every(C.okKey));
- st=run(st,{a:"paw",k:"dogs",i:2});assert.deepEqual(out(st),["alex","alex"]);assert.equal(V(st).toast.m,"dog outing unticked");
+ let st=run(mk(),{a:"paw",k:"dogs",i:2});assert.deepEqual(out(st),["leon","leon","leon"]);assert.ok(Object.keys(st.shared.days[T0].paws.dogs).every(C.okKey));
+ st=run(st,{a:"paw",k:"dogs",i:2});assert.deepEqual(out(st),["leon","leon"]);assert.equal(V(st).toast.m,"dog outing unticked");
  const s=V(run({...st,profile:B,ui:UI0(T0)},{a:"paw",k:"dogs",i:3}));
- assert.deepEqual(s.pawBy.dogs,["alex","alex","jill","jill"]);assert.ok(C.isDone(s,R(s,"dogs")));
+ assert.deepEqual(s.pawBy.dogs,["leon","leon","jill","jill"]);assert.ok(C.isDone(s,R(s,"dogs")));
  assert.equal(run(st,{a:"paw",k:"dogs",i:4}),st);assert.equal(run(st,{a:"paw",k:"feed",i:0}),st);
  const p=mk();p.me.rows.pups=row("Puppy out",{kind:"dogs"});p.me.order.push("pups");
- const q=run(p,{a:"paw",k:"pups",i:1});assert.equal(day(q).cnt.pups,2);assert.deepEqual(V(q).pawBy.pups,["alex","alex"]);
+ const q=run(p,{a:"paw",k:"pups",i:1});assert.equal(day(q).cnt.pups,2);assert.deepEqual(V(q).pawBy.pups,["leon","leon"]);
 });
 
 test("C22 yesterday: open rows of a used day, fill in or carry to today",()=>{
@@ -304,8 +304,8 @@ test("C24 finished log fields only for people with the log feature",()=>{
 test("C25 view basics: names, date text, theme default per style, part of day",()=>{
  const s=V(mk());
  assert.deepEqual({me:s.me,name:s.name,other:s.other,style:s.style,dateTxt:s.dateTxt,theme:s.theme,isToday:s.isToday,part:s.part,dom:s.dom,flen:s.flen,blen:s.blen},
-  {me:"alex",name:"Alex",other:{id:"jill",name:"Jill"},style:"sheet",dateTxt:"Thursday 10 December",theme:"dark",isToday:true,part:"afternoon",dom:10,flen:25,blen:5});
- assert.equal(V(mk({profile:B})).theme,"light");assert.equal(V(mk({profile:{...A,people:{alex:"Alex"}}})).other,null);
+  {me:"leon",name:"Leon",other:{id:"jill",name:"Jill"},style:"sheet",dateTxt:"Thursday 10 December",theme:"dark",isToday:true,part:"afternoon",dom:10,flen:25,blen:5});
+ assert.equal(V(mk({profile:B})).theme,"light");assert.equal(V(mk({profile:{...A,people:{leon:"Leon"}}})).other,null);
  assert.equal(C.dayLbl(s,1),"Fri 11");assert.equal(C.dayIso(s,7),"2026-12-17");
 });
 
@@ -738,7 +738,7 @@ test("C60 two people tapping a shared dogs outing at once both keep it",()=>{
  const st0=mk(),a=run(st0,{a:"paw",k:"dogs",i:0}),b=run({...st0,profile:B,ui:UI0(T0)},{a:"paw",k:"dogs",i:0});
  const pa=diff(st0.shared,a.shared),pb=diff(st0.shared,b.shared);
  for(const both of [applyPatch(applyPatch(st0.shared,pa),pb),applyPatch(applyPatch(st0.shared,pb),pa)]){
-  const s=V({...st0,shared:both});assert.equal(s.paws.dogs,2);assert.deepEqual([...s.pawBy.dogs].sort(),["alex","jill"])}
+  const s=V({...st0,shared:both});assert.equal(s.paws.dogs,2);assert.deepEqual([...s.pawBy.dogs].sort(),["jill","leon"])}
 });
 
 test("C61 a streak row that is never due stops looking back after a year without a due day",()=>{
