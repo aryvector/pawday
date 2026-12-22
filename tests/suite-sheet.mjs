@@ -37,7 +37,7 @@ export default async function sheet(T) {
   check("S1 the day opens on the sheet, dark by default", [await A.ev(`document.documentElement.dataset.style`), await A.ev(`document.documentElement.dataset.theme`), await has(".app.S .dsheet")], ["sheet", "dark", true]);
   check("S1 greeting, date and progress", [await A.text(".hi"), await A.text(".hello .date"), await pct()], ["Good afternoon, Alex", "Thursday 10 December · today", "0%"]);
   check("S1 the plan, own rows and the shared dogs row", await names(".items .l"), "Wake up|Walk the dogs|Water|Groceries|Read|Bed|Dogs out");
-  check("S1 the shared row is tagged with the other person", (await rowText("Dogs out")).includes("shared with Sam"), true);
+  check("S1 the shared row is tagged with the other person", (await rowText("Dogs out")).includes("shared with Jill"), true);
   check("S1 wake and bed times as pills", await names(".pills .pill"), "wake 7:00|bed by 22:30");
 
   // S2 another day: yesterday gets some ticks, then the banner offers the rest
@@ -227,7 +227,7 @@ export default async function sheet(T) {
   await A.click("[data-a=edit][data-k=water]");
   await A.click("[data-a=eshare][data-k=water][data-v='1']");
   const wk = await A.ev(`document.querySelector(".erow.open").dataset.k`);
-  check("S10 share a row with the other person: a key of its own, the editor stays open", [wk !== "water", await has(`.erow[data-k="${wk}"] .ch.sh`), await A.text(`[data-a=eshare][data-k="${wk}"][data-v='1']`)], [true, true, "shared with Sam"]);
+  check("S10 share a row with the other person: a key of its own, the editor stays open", [wk !== "water", await has(`.erow[data-k="${wk}"] .ch.sh`), await A.text(`[data-a=eshare][data-k="${wk}"][data-v='1']`)], [true, true, "shared with Jill"]);
   await A.click(`[data-a=eshare][data-k="${wk}"][data-v='0']`);
   check("S10 and back to just me", await has(`.erow[data-k="${wk}"] .ch.sh`), false);
   await A.click("[data-a=edit][data-k=read]");
@@ -436,11 +436,11 @@ export default async function sheet(T) {
   await B.until(`document.querySelector("#err")`);
   check("S17 a pasted non-link is refused", (await B.text("#err")).includes("isn't a pairing link"), true);
   await B.goto("about:blank");
-  await B.goto(FX.link("sam"));
+  await B.goto(FX.link("jill"));
   await B.until(`document.querySelector("#pair #claim")`);
   await B.click("#claim");
   await B.until(`document.querySelector("#diarystub, .app")&&!document.querySelector("#pair")`);
-  // a gate screen is drawn in the style last used here (Sam's diary now): make that the sheet again
+  // a gate screen is drawn in the style last used here (Jill's diary now): make that the sheet again
   await B.ev(`localStorage.setItem("pd:style",'"sheet"')`);
   await B.goto("about:blank");
   await B.goto(FX.link("alex"));
@@ -452,8 +452,8 @@ export default async function sheet(T) {
   await B.click("[data-a=switch]");
   await B.until(`document.querySelector("#pick")`);
   check("S17 the picker lists both people", await B.ev(`[...document.querySelectorAll("#pick [data-a=who]")].map(b=>[b.dataset.k,b.querySelector("span:not(.bal)").textContent,b.style.getPropertyValue("--c")])`),
-    [["alex", "Alex", "#c6ff00"], ["sam", "Sam", "#ff8fb1"]]);
-  check("S17 the picker sentence", await B.text("#pick .ft2"), "This device is paired for Alex and Sam. Nobody else can sign in.");
+    [["alex", "Alex", "#c6ff00"], ["jill", "Jill", "#ff8fb1"]]);
+  check("S17 the picker sentence", await B.text("#pick .ft2"), "This device is paired for Alex and Jill. Nobody else can sign in.");
   const C = await newPage("C");
   await size(C, 390);
   await C.goto(FX.link("alex"));

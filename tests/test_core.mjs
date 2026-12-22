@@ -8,10 +8,10 @@ const {act,applyPatch,diff,viewOf,UI0,addDays} = C;
 const T0="2026-12-10";                                   // a Thursday
 const NOW=new Date(2026,11,10,12,48).getTime();          // 12:48 local time on T0
 const row=(l,o={})=>({l,t:"",kind:"tick",s:"",days:[0,1,2,3,4,5,6],streak:0,goal:0,note:"",links:[],...o});
-const people={alex:"Alex",sam:"Sam"},starter={rows:{wake:row("Get up",{t:"7:00",streak:1}),tea:row("Tea")},order:["wake","tea"]};
+const people={alex:"Alex",jill:"Jill"},starter={rows:{wake:row("Get up",{t:"7:00",streak:1}),tea:row("Tea")},order:["wake","tea"]};
 // the profile shape GET api/me returns
 const A={id:"alex",name:"Alex",style:"sheet",accent:"#336699",features:[],dayTypes:[],starter,stickers:[],people};
-const B={id:"sam",name:"Sam",style:"diary",accent:"#993366",features:["log"],dayTypes:[],starter,stickers:[],people};
+const B={id:"jill",name:"Jill",style:"diary",accent:"#993366",features:["log"],dayTypes:[],starter,stickers:[],people};
 const ROWS={wake:row("Wake up",{t:"6:45",streak:1}),walk:row("Morning walk",{t:"7:00–7:30",streak:1}),
  water:row("Water",{kind:"count",n:8,unit:"glasses",streak:1}),work:row("Work",{kind:"info",t:"9:00–5:00",days:[0,1,2,3,4]}),
  focus:row("Focus block",{goal:3,days:[0,1,2,3,4]}),shop:row("Groceries",{kind:"list",items:["milk","eggs","rice"]}),
@@ -200,7 +200,7 @@ test("C15 old days read their sum, recent days are counted live; a change writes
  t=run(mk({date:"2026-11-20"}),{a:"tick",k:"wake"});assert.deepEqual(day(t,"2026-11-20").sum,[1,12],"a day 20 days back is written too");
  assert.equal(V({...t,date:T0}).yearOf.find(e=>e.iso==="2026-11-20").pct,8,"and the year shows it");
  // the other person's shared tick lands after my last action; my next action anywhere refreshes the last 7 days
- const o=run(mk({date:"2026-12-04"}),{a:"tick",k:"wake"});o.shared.days["2026-12-04"]={ticks:{feed:"sam"}};
+ const o=run(mk({date:"2026-12-04"}),{a:"tick",k:"wake"});o.shared.days["2026-12-04"]={ticks:{feed:"jill"}};
  const r=run(o,{a:"mood",k:"3"});assert.deepEqual(day(r,"2026-12-04").sum,[2,12]);
  assert.equal(day(run(mk(),{a:"mood",k:"3"}),"2026-12-02").sum,undefined,"no day is made just for a sum");
 });
@@ -260,7 +260,7 @@ test("C20 shared rows: my tick is stored with my id, the other person's tick sho
  const sb={...st,profile:B,ui:UI0(T0)},s=V(sb);
  assert.equal(s.ticks.feed,1);assert.equal(s.by.feed,"alex");assert.equal(V(st).by.feed,undefined);
  const un=run(sb,{a:"tick",k:"feed"});assert.equal(un.shared.days[T0].ticks.feed,undefined);
- const re=run(un,{a:"tick",k:"feed"});assert.equal(re.shared.days[T0].ticks.feed,"sam");
+ const re=run(un,{a:"tick",k:"feed"});assert.equal(re.shared.days[T0].ticks.feed,"jill");
 });
 
 test("C21 dogs: tap an outing to fill up to it, tap the last again to take it back, shared marks who",()=>{
@@ -268,7 +268,7 @@ test("C21 dogs: tap an outing to fill up to it, tap the last again to take it ba
  let st=run(mk(),{a:"paw",k:"dogs",i:2});assert.deepEqual(out(st),["alex","alex","alex"]);assert.ok(Object.keys(st.shared.days[T0].paws.dogs).every(C.okKey));
  st=run(st,{a:"paw",k:"dogs",i:2});assert.deepEqual(out(st),["alex","alex"]);assert.equal(V(st).toast.m,"dog outing unticked");
  const s=V(run({...st,profile:B,ui:UI0(T0)},{a:"paw",k:"dogs",i:3}));
- assert.deepEqual(s.pawBy.dogs,["alex","alex","sam","sam"]);assert.ok(C.isDone(s,R(s,"dogs")));
+ assert.deepEqual(s.pawBy.dogs,["alex","alex","jill","jill"]);assert.ok(C.isDone(s,R(s,"dogs")));
  assert.equal(run(st,{a:"paw",k:"dogs",i:4}),st);assert.equal(run(st,{a:"paw",k:"feed",i:0}),st);
  const p=mk();p.me.rows.pups=row("Puppy out",{kind:"dogs"});p.me.order.push("pups");
  const q=run(p,{a:"paw",k:"pups",i:1});assert.equal(day(q).cnt.pups,2);assert.deepEqual(V(q).pawBy.pups,["alex","alex"]);
@@ -276,7 +276,7 @@ test("C21 dogs: tap an outing to fill up to it, tap the last again to take it ba
 
 test("C22 yesterday: open rows of a used day, fill in or carry to today",()=>{
  const st=mk();st.me.days["2026-12-09"]={ticks:{wake:1,walk:1,focus:1,read:1,bed:1},cnt:{water:8},lst:{shop:{t0:{l:"milk",on:1,o:0}}}};
- st.shared.days["2026-12-09"]={ticks:{feed:"sam"},paws:{dogs:{o1:"sam",o2:"sam",o3:"sam",o4:"sam"}}};
+ st.shared.days["2026-12-09"]={ticks:{feed:"jill"},paws:{dogs:{o1:"jill",o2:"jill",o3:"jill",o4:"jill"}}};
  let s=V(st);assert.equal(s.yd,1);assert.deepEqual(s.ydRows,[{k:"shop",l:"Groceries"}]);assert.equal(s.ydLbl,"Wed 9");
  const done=run(st,{a:"ydo",k:"shop"});assert.equal(day(done,"2026-12-09").ticks.shop,1);assert.equal(V(done).yd,0);
  assert.ok(Object.values(day(done,"2026-12-09").lst.shop).every(i=>i.on));assert.equal(V(done).toast.m,"Groceries done on Wed 9");
@@ -304,7 +304,7 @@ test("C24 finished log fields only for people with the log feature",()=>{
 test("C25 view basics: names, date text, theme default per style, part of day",()=>{
  const s=V(mk());
  assert.deepEqual({me:s.me,name:s.name,other:s.other,style:s.style,dateTxt:s.dateTxt,theme:s.theme,isToday:s.isToday,part:s.part,dom:s.dom,flen:s.flen,blen:s.blen},
-  {me:"alex",name:"Alex",other:{id:"sam",name:"Sam"},style:"sheet",dateTxt:"Thursday 10 December",theme:"dark",isToday:true,part:"afternoon",dom:10,flen:25,blen:5});
+  {me:"alex",name:"Alex",other:{id:"jill",name:"Jill"},style:"sheet",dateTxt:"Thursday 10 December",theme:"dark",isToday:true,part:"afternoon",dom:10,flen:25,blen:5});
  assert.equal(V(mk({profile:B})).theme,"light");assert.equal(V(mk({profile:{...A,people:{alex:"Alex"}}})).other,null);
  assert.equal(C.dayLbl(s,1),"Fri 11");assert.equal(C.dayIso(s,7),"2026-12-17");
 });
@@ -465,7 +465,7 @@ test("C39 timer lengths: focus 5-90 and break 1-30 saved in prefs, a timed task 
 
 test("C40 undo reverts only what that action changed, not changes synced in since",()=>{
  let st=mk();st.me.days[T0]={mood:1};st=run(st,{a:"skip",k:"wake"});
- st={...st,shared:applyPatch(st.shared,{days:{[T0]:{ticks:{feed:"sam"}}}}),me:applyPatch(st.me,{days:{[T0]:{mood:3},"2026-12-09":{note:"x"}}})};
+ st={...st,shared:applyPatch(st.shared,{days:{[T0]:{ticks:{feed:"jill"}}}}),me:applyPatch(st.me,{days:{[T0]:{mood:3},"2026-12-09":{note:"x"}}})};
  st=run(st,{a:"undo"});const s=V(st);
  assert.ok(!s.skip.wake);assert.equal(s.ticks.feed,1);assert.equal(s.mood,3);assert.equal(day(st,"2026-12-09").note,"x");
  assert.equal(st.ui.undo,null);assert.equal(st.ui.toast,null);
@@ -668,10 +668,10 @@ test("C53 sharing gives the row a key of its own, so the other person's row of t
  assert.equal(st.me.order[1],nk);assert.equal(st.ui.editing,nk,"the editor stays open");
  assert.equal(V(st).ticks[nk],1,"today's tick moved along");assert.equal(V({...st,date:y}).ticks[nk],1,"and yesterday's");
  assert.ok(!Object.values(st.me.days).some(d=>d.ticks&&"walk" in d.ticks),"nothing left under the old key");
- // Sam has a personal row under the old key: both show on Sam's day
- const sam={...mk({profile:B}),shared:st.shared},sv=V(sam);
+ // Jill has a personal row under the old key: both show on Jill's day
+ const jill={...mk({profile:B}),shared:st.shared},sv=V(jill);
  assert.equal(R(sv,"walk").shared,undefined);assert.equal(R(sv,nk).shared,1);assert.equal(R(sv,nk).l,"Morning walk");
- const t=run(sam,{a:"tick",k:nk});assert.equal(t.shared.days[T0].ticks[nk],"sam");assert.equal(t.me.days[T0]?.ticks?.walk,undefined);
+ const t=run(jill,{a:"tick",k:nk});assert.equal(t.shared.days[T0].ticks[nk],"jill");assert.equal(t.me.days[T0]?.ticks?.walk,undefined);
  // personal again: the key stays
  st=run(st,{a:"eshare",k:nk,v:"0"});assert.equal(st.me.rows[nk].l,"Morning walk");assert.equal(st.shared.rows[nk],undefined);assert.equal(V(st).ticks[nk],1);
 });
@@ -693,8 +693,8 @@ test("C55 undo keeps what came after the action: a later own tick, the other per
  st=run(st,{a:"undo"});assert.ok(!V(st).skip.wake);assert.equal(day(st).ticks.walk,1,"the later tick stays");assert.deepEqual(day(st).sum,[1,12]);
  const s0=mk();s0.shared.rows.water={...s0.me.rows.water,n:1};delete s0.me.rows.water;
  let t=run(s0,{a:"cinc",k:"water"});assert.ok(t.ui.undo);
- t={...t,shared:applyPatch(t.shared,{days:{[T0]:{ticks:{feed:"sam"}}}})};t=run(t,{a:"undo"});
- assert.equal(t.shared.days[T0].ticks.feed,"sam","Sam's tick stays");assert.equal(t.shared.days[T0].cnt,undefined);
+ t={...t,shared:applyPatch(t.shared,{days:{[T0]:{ticks:{feed:"jill"}}}})};t=run(t,{a:"undo"});
+ assert.equal(t.shared.days[T0].ticks.feed,"jill","Jill's tick stays");assert.equal(t.shared.days[T0].cnt,undefined);
  const p=run(mk(),{a:"skip",k:"wake"},{a:"undo"});assert.equal(p.me.days[T0],undefined,"nothing else there: the day goes as before");
 });
 
@@ -717,7 +717,7 @@ test("C57 the focus timer ticks the day it was started on, not the day on screen
 
 test("C58 making a shared row personal again keeps what was done while shared; outings become a count",()=>{
  const y=addDays(T0,-1);let st=run(mk({date:y}),{a:"paw",k:"dogs",i:2});
- st={...st,date:T0,shared:applyPatch(st.shared,{days:{[y]:{ticks:{feed:"sam"}}}})};st=run(st,{a:"paw",k:"dogs",i:0});
+ st={...st,date:T0,shared:applyPatch(st.shared,{days:{[y]:{ticks:{feed:"jill"}}}})};st=run(st,{a:"paw",k:"dogs",i:0});
  st=run(st,{a:"eshare",k:"dogs",v:"0"},{a:"eshare",k:"feed",v:"0"});
  assert.equal(V(st).paws.dogs,1);assert.equal(V({...st,date:y}).paws.dogs,3);assert.equal(V({...st,date:y}).ticks.feed,1);
  assert.equal(day(st,y).cnt.dogs,3);assert.ok(day(st,y).sum,"the day's sum is written");
@@ -738,7 +738,7 @@ test("C60 two people tapping a shared dogs outing at once both keep it",()=>{
  const st0=mk(),a=run(st0,{a:"paw",k:"dogs",i:0}),b=run({...st0,profile:B,ui:UI0(T0)},{a:"paw",k:"dogs",i:0});
  const pa=diff(st0.shared,a.shared),pb=diff(st0.shared,b.shared);
  for(const both of [applyPatch(applyPatch(st0.shared,pa),pb),applyPatch(applyPatch(st0.shared,pb),pa)]){
-  const s=V({...st0,shared:both});assert.equal(s.paws.dogs,2);assert.deepEqual([...s.pawBy.dogs].sort(),["alex","sam"])}
+  const s=V({...st0,shared:both});assert.equal(s.paws.dogs,2);assert.deepEqual([...s.pawBy.dogs].sort(),["alex","jill"])}
 });
 
 test("C61 a streak row that is never due stops looking back after a year without a due day",()=>{

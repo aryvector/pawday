@@ -1,5 +1,5 @@
 // Browser suite "pair2": both people at once against one real server (serve_fixture.py, no --test-view).
-// A is Alex (sheet) and B is Sam (diary), each in its own browser context, paired through its own link; C is one device
+// A is Alex (sheet) and B is Jill (diary), each in its own browser context, paired through its own link; C is one device
 // paired for both; D and E try a pairing link. Live sync is checked without nudging: the other screen must show a change
 // within 6 s (the poll runs every 4 s). The shared rows are made here, by sharing Alex's own rows in edit plan.
 import {readFileSync, existsSync, mkdirSync} from "node:fs";
@@ -11,7 +11,7 @@ export default async function pair2(T) {
   const {check, newPage, fixture, sleep, J, PROFILE} = T;
   const FX = fixture(), dl = join(PROFILE, "downloads");
   const A = await newPage("A"), B = await newPage("B");
-  A.u = "alex"; B.u = "sam";
+  A.u = "alex"; B.u = "jill";
 
   // ---------------- helpers, the same for both styles (they share the data attributes) ----------------
   const wait = async (P, x, ms = SYNC) => { try { await P.until(x, ms); return true; } catch { return false; } };
@@ -27,7 +27,7 @@ export default async function pair2(T) {
   const go = async (P, v) => { await P.click(`.menu [data-a=go][data-k=${v}]`); await P.until(`document.querySelector('.menu [aria-current=page]')?.dataset.k===${J(v)}`); };
   const items = (P, k) => P.text(`[data-a=lexp][data-k="${k}"]`);
   const dogsA = () => A.ev(`document.querySelector("[data-a=paw][data-k=dogs]").closest(".ctr").querySelector(".cv").textContent`);
-  const dogsB = () => B.ev(`[...document.querySelectorAll("[data-a=paw][data-k=dogs]")].map(b=>b.getAttribute("aria-pressed")==="true"?(b.classList.contains("by-a")?"A":"S"):"-").join("")`);
+  const dogsB = () => B.ev(`[...document.querySelectorAll("[data-a=paw][data-k=dogs]")].map(b=>b.getAttribute("aria-pressed")==="true"?(b.classList.contains("by-a")?"A":"J"):"-").join("")`);
   const plusA = () => A.ev(`document.querySelectorAll("[data-a=paw][data-k=dogs]")[1].click()`);
   const todo = P => P.ev(`(()=>{const t=[...document.querySelectorAll("[data-a=go][data-k=edit]")].map(b=>b.parentElement.textContent).find(x=>/to go|all done/.test(x))||"";const m=/(\\d+) to go/.exec(t);return m?+m[1]:t.includes("all done")?0:null})()`);
   const focus = P => P.ev(`dispatchEvent(new Event("focus"))`);
@@ -49,17 +49,17 @@ export default async function pair2(T) {
   await A.until(`document.querySelector("#claim")`);
   await A.click("#claim");
   await open(A, "Alex");
-  await B.goto(FX.link("sam"));
+  await B.goto(FX.link("jill"));
   await B.until(`document.querySelector("#claim")`);
   await B.click("#claim");
-  await open(B, "Sam");
+  await open(B, "Jill");
   check("P0 two people, two styles", [await A.ev(`document.documentElement.dataset.style`), await B.ev(`document.documentElement.dataset.style`)], ["sheet", "diary"]);
 
   /* ---------------- P1 sharing a row moves it to the shared plan, and the other person sees it ---------------- */
   const W = await share("walk", "1"), L = await share("shop", "1"), Bd = await share("bed", "1"), Rd = await share("read", "1");
   const sh = (await state(A)).shared;
   check("P1 the four rows left Alex's own plan for the shared one", [W, L, Bd, Rd].map(k => !!sh.rows[k]), [true, true, true, true]);
-  check("P1 A tags them as shared with Sam", (await row(A, W) || "").includes("shared with Sam"), true);
+  check("P1 A tags them as shared with Jill", (await row(A, W) || "").includes("shared with Jill"), true);
   check("P1 B sees Alex's shared rows within 6 s, tagged", await wait(B, [W, L, Bd, Rd].map(k => `(${rowOf(k)}||"").includes("shared with Alex")`).join("&&")), true);
   check("P1 B keeps its own rows of the same name", [(await row(B, "walk") || "").includes("shared"), await B.ev(`document.querySelectorAll("[data-a=tick]").length`)], [false, 9]);
 
@@ -69,24 +69,24 @@ export default async function pair2(T) {
   await B.click(`[data-a=tick][data-k="${W}"]`);
   check("P2 B unticks it -> A sees it open within 6 s", await wait(A, `${tk(W)}?.getAttribute("aria-pressed")==="false"`), true);
   await B.click(`[data-a=tick][data-k="${W}"]`);
-  check("P2 B ticks it -> A sees Sam's mark within 6 s", await wait(A, `${tk(W)}?.getAttribute("aria-label").endsWith(", by Sam") && ${tk(W)}.querySelector(".byr")?.textContent==="S"`), true);
+  check("P2 B ticks it -> A sees Jill's mark within 6 s", await wait(A, `${tk(W)}?.getAttribute("aria-label").endsWith(", by Jill") && ${tk(W)}.querySelector(".byr")?.textContent==="J"`), true);
   await synced(B);
-  check("P2 the server holds Sam's tick", (await sday(A)).ticks[W], "sam");
+  check("P2 the server holds Jill's tick", (await sday(A)).ticks[W], "jill");
 
   /* ---------------- P3 the shared dogs counter: both add ---------------- */
   await plusA();
   check("P3 A adds an outing -> B sees one outing by Alex within 6 s", await wait(B, `[...document.querySelectorAll("[data-a=paw][data-k=dogs]")].map(b=>b.getAttribute("aria-pressed")).join()==="true,false,false,false"`), true);
   check("P3 B names who went out", [await dogsB(), await B.ev(`document.querySelector('[data-a=paw][data-k=dogs][data-i="0"]').getAttribute("aria-label")`)], ["A---", "dog outing 1, done by Alex"]);
   await B.click(`[data-a=paw][data-k=dogs][data-i="1"]`);
-  check("P3 B adds the second -> A counts both names within 6 s", await wait(A, `document.querySelector("[data-a=paw][data-k=dogs]").closest(".ctr").querySelector(".cv").textContent==="2 of 4 outings · Alex 1, Sam 1"`), true);
+  check("P3 B adds the second -> A counts both names within 6 s", await wait(A, `document.querySelector("[data-a=paw][data-k=dogs]").closest(".ctr").querySelector(".cv").textContent==="2 of 4 outings · Alex 1, Jill 1"`), true);
   await synced(B);
-  check("P3 the server holds both outings in order", outs((await sday(A)).paws.dogs), ["alex", "sam"]);
+  check("P3 the server holds both outings in order", outs((await sday(A)).paws.dogs), ["alex", "jill"]);
 
   /* ---------------- P4 different shared rows ticked in the same second both survive ---------------- */
   await Promise.all([A.click(`[data-a=tick][data-k="${Bd}"]`), B.click(`[data-a=tick][data-k="${Rd}"]`)]);
   await Promise.all([synced(A), synced(B)]);
   const t4 = (await sday(A)).ticks;
-  check("P4 the server holds both ticks", [t4[Bd], t4[Rd], t4[W]], ["alex", "sam", "sam"]);
+  check("P4 the server holds both ticks", [t4[Bd], t4[Rd], t4[W]], ["alex", "jill", "jill"]);
   check("P4 both screens show both within 6 s", [await wait(A, `${tk(Rd)}?.getAttribute("aria-pressed")==="true"`), await wait(B, `${tk(Bd)}?.getAttribute("aria-pressed")==="true"`)], [true, true]);
 
   /* ---------------- P5 different items of one shared list, edited at once, both survive ---------------- */
@@ -103,10 +103,10 @@ export default async function pair2(T) {
   await Promise.all([plusA(), B.click(`[data-a=paw][data-k=dogs][data-i="2"]`)]);
   await Promise.all([synced(A), synced(B)]);
   const p6 = outs((await sday(A)).paws.dogs);
-  check("P6 both third outings are kept", [p6.length, p6.slice(0, 2), [...p6.slice(2)].sort()], [4, ["alex", "sam"], ["alex", "sam"]]);
-  const by6 = p6.map(u => u === "alex" ? "A" : "S").join("");
+  check("P6 both third outings are kept", [p6.length, p6.slice(0, 2), [...p6.slice(2)].sort()], [4, ["alex", "jill"], ["alex", "jill"]]);
+  const by6 = p6.map(u => u === "alex" ? "A" : "J").join("");
   check("P6 both screens settle on the stored outings within 6 s", [await wait(A, `document.querySelector("[data-a=paw][data-k=dogs]").closest(".ctr").querySelector(".cv").textContent.startsWith("4 of 4 outings")`),
-    await wait(B, `[...document.querySelectorAll("[data-a=paw][data-k=dogs]")].map(b=>b.getAttribute("aria-pressed")==="true"?(b.classList.contains("by-a")?"A":"S"):"-").join("")===${J(by6)}`)], [true, true]);
+    await wait(B, `[...document.querySelectorAll("[data-a=paw][data-k=dogs]")].map(b=>b.getAttribute("aria-pressed")==="true"?(b.classList.contains("by-a")?"A":"J"):"-").join("")===${J(by6)}`)], [true, true]);
 
   /* ---------------- P7 undo of a shared tick keeps what the other person changed meanwhile ---------------- */
   await A.click(`[data-a=tick][data-k="${Bd}"]`);
@@ -119,27 +119,27 @@ export default async function pair2(T) {
   await A.click(".toast [data-a=undo]");
   await synced(A);
   const d7 = await sday(A);
-  check("P7 the undo brings Alex's tick back and keeps Sam's change to the outings", [d7.ticks[Bd], outs(d7.paws.dogs).length, await pressed(A, Bd)], ["alex", 3, "true"]);
+  check("P7 the undo brings Alex's tick back and keeps Jill's change to the outings", [d7.ticks[Bd], outs(d7.paws.dogs).length, await pressed(A, Bd)], ["alex", 3, "true"]);
   check("P7 B sees the tick back within 6 s", await wait(B, `${tk(Bd)}?.getAttribute("aria-pressed")==="true"`), true);
 
   /* ---------------- P8 making a shared row personal again ---------------- */
   const Rd2 = await share(Rd, "0");
   const s8 = await state(A);
   check("P8 the row is Alex's own again", [Rd2, !!s8.me.rows[Rd], !!s8.shared.rows[Rd], (await row(A, Rd) || "").includes("shared")], [Rd, true, false, false]);
-  check("P8 it leaves Sam's day within 6 s", await wait(B, `!${tk(Rd)}`), true);
+  check("P8 it leaves Jill's day within 6 s", await wait(B, `!${tk(Rd)}`), true);
 
   /* ---------------- P9 personal data stays personal ---------------- */
-  const SECRETS = ["Sam private errand", "sam secret note", "Secret garden book", "sam log note"];
+  const SECRETS = ["Jill private errand", "jill secret note", "Secret garden book", "jill log note"];
   await B.click("[data-a=add]");
   await B.submit("form[data-f=add]", {l: SECRETS[0]});
   await B.until(`[...document.querySelectorAll("li")].some(li=>li.textContent.includes(${J(SECRETS[0])}))`);
-  check("P9 B saves its own note, mood and a finished book", await B.ev(`fetch("api/u/sam/state",{method:"PATCH",headers:{"Content-Type":"application/json"},body:${J(J({me: {days: {[DAY]: {note: SECRETS[1], mood: 4}}, log: {x1: {title: SECRETS[2], type: "book", date: DAY, rating: 5, note: SECRETS[3]}}}}))}}).then(r=>r.status)`), 200);
+  check("P9 B saves its own note, mood and a finished book", await B.ev(`fetch("api/u/jill/state",{method:"PATCH",headers:{"Content-Type":"application/json"},body:${J(J({me: {days: {[DAY]: {note: SECRETS[1], mood: 4}}, log: {x1: {title: SECRETS[2], type: "book", date: DAY, rating: 5, note: SECRETS[3]}}}}))}}).then(r=>r.status)`), 200);
   await synced(B);
   await focus(A);
   await sleep(1500);
   const leaks = async () => { const h = await A.ev(`document.documentElement.outerHTML+JSON.stringify(localStorage)`) + J(await state(A)); return SECRETS.filter(x => h.includes(x)); };
-  check("P9 A's day, storage and state hold none of Sam's personal data", await leaks(), []);
-  check("P9 A's day shows no row of Sam's own", await A.ev(`[...document.querySelectorAll(".items .l")].some(e=>e.textContent===${J(SECRETS[0])})`), false);
+  check("P9 A's day, storage and state hold none of Jill's personal data", await leaks(), []);
+  check("P9 A's day shows no row of Jill's own", await A.ev(`[...document.querySelectorAll(".items .l")].some(e=>e.textContent===${J(SECRETS[0])})`), false);
   await go(A, "year");
   check("P9 A's year view neither", await leaks(), []);
   mkdirSync(dl, {recursive: true});
@@ -148,54 +148,54 @@ export default async function pair2(T) {
   const csv = join(dl, "alex-day-2026.csv");
   for (let i = 0; i < 50 && !existsSync(csv); i++) await sleep(100);
   const ctext = existsSync(csv) ? readFileSync(csv, "utf8") : "";
-  check("P9 A's CSV downloads and holds nothing of Sam's", [ctext.startsWith("date,"), SECRETS.filter(x => ctext.toLowerCase().includes(x.toLowerCase()))], [true, []]);
+  check("P9 A's CSV downloads and holds nothing of Jill's", [ctext.startsWith("date,"), SECRETS.filter(x => ctext.toLowerCase().includes(x.toLowerCase()))], [true, []]);
   await go(A, "devices");
   await A.until(`document.querySelectorAll("#devices li").length===1`);
-  check("P9 A's devices list only Alex's device", (await A.text("#devices")).includes("Sam"), false);
-  const samDev = await B.ev(`fetch("api/u/sam/devices").then(r=>r.json()).then(a=>a[0].id)`);
+  check("P9 A's devices list only Alex's device", (await A.text("#devices")).includes("Jill"), false);
+  const samDev = await B.ev(`fetch("api/u/jill/devices").then(r=>r.json()).then(a=>a[0].id)`);
   const tries = await A.ev(`(async()=>{const h={"Content-Type":"application/json"},o=[];
     for(const [m,p,b] of [["GET","state"],["PATCH","state",{me:{prefs:{theme:"dark"}}}],["PUT","state",{v:1,rows:{},order:[],prefs:{},days:{}}],["GET","devices"],["DELETE","devices/${samDev}"],["POST","pair"],["POST","pair/cancel"],["GET","stickers/0"]])
-      o.push((await fetch("api/u/sam/"+p,{method:m,headers:m==="GET"?{}:h,body:b?JSON.stringify(b):undefined})).status);return o})()`);
-  check("P9 A's cookie gets 401 on every one of Sam's API routes", tries, [401, 401, 401, 401, 401, 401, 401, 401]);
-  check("P9 Sam's data and device are untouched by those tries", [(await mday(B)).note, await B.ev(`fetch("api/u/sam/devices").then(r=>r.json()).then(a=>a.length)`)], [SECRETS[1], 1]);
+      o.push((await fetch("api/u/jill/"+p,{method:m,headers:m==="GET"?{}:h,body:b?JSON.stringify(b):undefined})).status);return o})()`);
+  check("P9 A's cookie gets 401 on every one of Jill's API routes", tries, [401, 401, 401, 401, 401, 401, 401, 401]);
+  check("P9 Jill's data and device are untouched by those tries", [(await mday(B)).note, await B.ev(`fetch("api/u/jill/devices").then(r=>r.json()).then(a=>a.length)`)], [SECRETS[1], 1]);
   await go(A, "day");
 
   /* ---------------- P10 one device paired for both: picker, own queue and timer each, sign out one ---------------- */
   const C = await newPage("C");
   await C.clock(DAY + "T09:00:00");
-  for (const u of ["alex", "sam"]) {
+  for (const u of ["alex", "jill"]) {
     await C.goto("about:blank");
     await C.goto(FX.link(u));
     await C.until(`document.querySelector("#claim")`);
     await C.click("#claim");
-    await open(C, u === "alex" ? "Alex" : "Sam");
+    await open(C, u === "alex" ? "Alex" : "Jill");
   }
   await C.reload();
   await C.until(`document.querySelectorAll("[data-a=who]").length`);
-  check("P10 the picker shows both", await C.ev(`[...document.querySelectorAll("[data-a=who]")].map(b=>b.dataset.k)`), ["alex", "sam"]);
+  check("P10 the picker shows both", await C.ev(`[...document.querySelectorAll("[data-a=who]")].map(b=>b.dataset.k)`), ["alex", "jill"]);
   const pick = async u => { if (!await C.ev(`!!document.querySelector("[data-a=who]")`)) await C.click("[data-a=switch]"); await C.until(`document.querySelector("[data-a=who][data-k=${u}]")`); await C.click(`[data-a=who][data-k=${u}]`); };
   const ls = k => C.ev(`localStorage.getItem(${J(k)})`);
   await pick("alex");
   await open(C, "Alex");
   await C.click("[data-a=focus][data-k=wake]");
-  check("P10 Alex's timer runs and is stored for Alex only", [await C.ev(`!!document.querySelector("[data-a=tclose]")`), !!await ls("pd:alex:timer"), await ls("pd:sam:timer")], [true, true, null]);
-  await pick("sam");
-  await open(C, "Sam");
-  check("P10 Sam's day has no timer", await C.ev(`!!document.querySelector("[data-a=tclose]")`), false);
+  check("P10 Alex's timer runs and is stored for Alex only", [await C.ev(`!!document.querySelector("[data-a=tclose]")`), !!await ls("pd:alex:timer"), await ls("pd:jill:timer")], [true, true, null]);
+  await pick("jill");
+  await open(C, "Jill");
+  check("P10 Jill's day has no timer", await C.ev(`!!document.querySelector("[data-a=tclose]")`), false);
   await FX.ctl("stop");
   await C.click("[data-a=tick][data-k=bed]");
   await C.until(`document.querySelector(".live")?.textContent.startsWith("offline")`);
-  check("P10 offline: Sam's change waits in Sam's queue", [J(await ls("pd:sam:q")).length > 2, await ls("pd:alex:q")], [true, null]);
+  check("P10 offline: Jill's change waits in Jill's queue", [J(await ls("pd:jill:q")).length > 2, await ls("pd:alex:q")], [true, null]);
   await pick("alex");
   await FX.ctl("start");
   await open(C, "Alex");
-  check("P10 Alex opens; Sam's queue still waits, Alex's timer is still there", [JSON.parse(await ls("pd:sam:q") || "[]").length, await ls("pd:alex:q"), await C.ev(`!!document.querySelector("[data-a=tclose]")`)], [1, null, true]);
-  check("P10 Sam's offline tick has not been sent as Alex", [(await mday(B)).ticks?.bed, (await C.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>j.me.days[${J(DAY)}]?.ticks?.bed??null)`))], [undefined, null]);
+  check("P10 Alex opens; Jill's queue still waits, Alex's timer is still there", [JSON.parse(await ls("pd:jill:q") || "[]").length, await ls("pd:alex:q"), await C.ev(`!!document.querySelector("[data-a=tclose]")`)], [1, null, true]);
+  check("P10 Jill's offline tick has not been sent as Alex", [(await mday(B)).ticks?.bed, (await C.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>j.me.days[${J(DAY)}]?.ticks?.bed??null)`))], [undefined, null]);
   await C.click("[data-a=tclose]");
-  await pick("sam");
-  await open(C, "Sam");
-  await C.until(`!localStorage.getItem("pd:sam:q")`, 10000);
-  check("P10 back on Sam, the queue is sent", (await mday(B)).ticks?.bed, 1);
+  await pick("jill");
+  await open(C, "Jill");
+  await C.until(`!localStorage.getItem("pd:jill:q")`, 10000);
+  check("P10 back on Jill, the queue is sent", (await mday(B)).ticks?.bed, 1);
   await pick("alex");
   await open(C, "Alex");
   await go(C, "devices");
@@ -203,8 +203,8 @@ export default async function pair2(T) {
   const mine = await C.ev(`[...document.querySelectorAll("#devices li")].find(li=>li.textContent.includes("this device")).dataset.id`);
   await C.click(`[data-a=rmdev][data-k="${mine}"]`);
   await C.click(`[data-a=rmok][data-k="${mine}"]`);
-  await open(C, "Sam");
-  check("P10 signing Alex out leaves Sam signed in", [await C.ev(`fetch("api/me").then(r=>r.json()).then(a=>a.map(p=>p.id))`), await C.ev(`Object.keys(localStorage).filter(k=>k.startsWith("pd:alex:"))`)], [["sam"], []]);
+  await open(C, "Jill");
+  check("P10 signing Alex out leaves Jill signed in", [await C.ev(`fetch("api/me").then(r=>r.json()).then(a=>a.map(p=>p.id))`), await C.ev(`Object.keys(localStorage).filter(k=>k.startsWith("pd:alex:"))`)], [["jill"], []]);
   await focus(A);
   await sleep(500);
   check("P10 A is still signed in", [await A.ev(`fetch("api/u/alex/state").then(r=>r.status)`), await A.ev(`!!document.querySelector(".hi")`)], [200, true]);
@@ -234,7 +234,7 @@ export default async function pair2(T) {
   await sleep(500);
   await focus(C);
   check("P12 the removed device is back at the gate", await wait(C, `document.querySelector("input[name=link]") && document.querySelector("#err")?.textContent.includes("signed out")`), true);
-  check("P12 its local data for Sam is gone", await C.ev(`Object.keys(localStorage).filter(k=>k.startsWith("pd:sam:"))`), []);
+  check("P12 its local data for Jill is gone", await C.ev(`Object.keys(localStorage).filter(k=>k.startsWith("pd:jill:"))`), []);
   await A.click("[data-a=tick][data-k=wake]");
   await synced(A);
   check("P12 A keeps working", [(await mday(A)).ticks?.wake, await A.ev(`!!document.querySelector(".hi")`)], [undefined, true]);
@@ -251,7 +251,7 @@ export default async function pair2(T) {
   check("P13 the link offers Alex only", await D.ev(`document.body.textContent.includes("Pair this device as Alex?")`), true);
   await D.click("#claim");
   await open(D, "Alex");
-  check("P13 D is paired as Alex, not Sam", [await D.ev(`fetch("api/me").then(r=>r.json()).then(a=>a.map(p=>p.id))`), await D.ev(`fetch("api/u/sam/state").then(r=>r.status)`)], [["alex"], 401]);
+  check("P13 D is paired as Alex, not Jill", [await D.ev(`fetch("api/me").then(r=>r.json()).then(a=>a.map(p=>p.id))`), await D.ev(`fetch("api/u/jill/state").then(r=>r.status)`)], [["alex"], 401]);
   await E.goto(link);
   check("P13 the used link fails on a second device", await wait(E, `document.querySelector("#err")?.textContent.includes("used or has run out")`), true);
   check("P13 claiming it by hand fails too", await E.ev(`fetch("api/pair/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:${J(link.split("#p=")[1])},name:"x",kind:"phone"})}).then(r=>r.status)`), 404);
@@ -260,7 +260,7 @@ export default async function pair2(T) {
   /* ---------------- P14 midnight: both screens move to the next day ---------------- */
   const before = [await todo(A), await todo(B)];
   for (const P of [A, B]) { await P.clock(DAY + "T23:59:50"); await P.reload(); }
-  await open(A, "Alex"); await open(B, "Sam");
+  await open(A, "Alex"); await open(B, "Jill");
   check("P14 just before midnight both show Thursday", [(await A.text(".hello .date")).startsWith("Thursday 10"), (await B.text(".hello .date")).startsWith("Thursday 10")], [true, true]);
   check("P14 after midnight both show Friday", [await wait(A, `document.querySelector(".hello .date").textContent.startsWith("Friday 11 December")`, 20000),
     await wait(B, `document.querySelector(".hello .date").textContent.startsWith("Friday 11 December")`, 20000)], [true, true]);

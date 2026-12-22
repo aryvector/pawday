@@ -1,11 +1,11 @@
 // Browser suite "diary": every screen of the sticker diary against the real server (serve_fixture.py, no --test-view).
-// Ported from the design sample's click test. The example user Sam has the diary style, the finished log and stickers.
+// Ported from the design sample's click test. The example user Jill has the diary style, the finished log and stickers.
 // SHOTS=<folder> also saves day, year, edit, log and devices at 390 and 1280 px, day and night.
 import {readFileSync, writeFileSync, existsSync, mkdirSync} from "node:fs";
 import {join} from "node:path";
 import {deflateSync} from "node:zlib";
 
-const DAY = "2026-12-10", U = "sam";  // a Thursday
+const DAY = "2026-12-10", U = "jill";  // a Thursday
 
 // a tiny PNG of one colour (made here, kept only in the fixture's temp folder)
 function png(w, h, rgb) {
@@ -49,14 +49,14 @@ export default async function diary(T) {
   await A.S("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "no-preference"}]});
   await size(390);
 
-  // pair Sam and seed a used yesterday (for the banner)
+  // pair Jill and seed a used yesterday (for the banner)
   await A.goto(FX.link(U));
   await A.until(`document.querySelector("#claim")`);
-  check("pair screen names the person", await A.ev(`document.querySelector("h1,h3").textContent`), "Pair this device as Sam?");
+  check("pair screen names the person", await A.ev(`document.querySelector("h1,h3").textContent`), "Pair this device as Jill?");
   await A.click("#claim");
   await A.until(`document.querySelector(".hello")`);
   check("pair: the diary opens on the fixed day", [await A.text(".hello .hi"), await A.text(".hello .date"), await A.ev(`document.documentElement.dataset.style`)],
-    ["Good morning, Sam", "Thursday 10 December · today", "diary"]);
+    ["Good morning, Jill", "Thursday 10 December · today", "diary"]);
   // a known start on a fixture other suites may have used: the starter plan, no days, only the shared dogs row
   check("reset to the starter plan", await A.ev(`(async()=>{const p=(await (await fetch("api/me")).json()).find(x=>x.id==="${U}"),sh=(await (await fetch("api/u/${U}/state")).json()).shared;
     const put=await fetch("api/u/${U}/state",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({v:1,rows:p.starter.rows,order:p.starter.order,prefs:{},days:{},log:{},logGoals:{}})});
@@ -439,7 +439,7 @@ export default async function diary(T) {
   /* ---------------- gate screens in the diary look (this device last opened a diary) ---------------- */
   await A.goto(FX.link(U));
   await A.until(`document.querySelector("#claim")`);
-  check("G1 pair screen", [await A.text(".gate h3"), await A.ev(`[...document.querySelectorAll("form[data-f=pair] option")].map(o=>o.textContent).join(",")`)], ["Pair this device as Sam?", "phone,tablet,laptop,desktop"]);
+  check("G1 pair screen", [await A.text(".gate h3"), await A.ev(`[...document.querySelectorAll("form[data-f=pair] option")].map(o=>o.textContent).join(",")`)], ["Pair this device as Jill?", "phone,tablet,laptop,desktop"]);
   check("G1 contrast", await A.ev(CONTRAST("#app *")), []);
   await A.click("[data-a=notme]");
   await A.until(`document.querySelector(".hello")`);
@@ -460,7 +460,7 @@ export default async function diary(T) {
   check("G3 two people on one device: switch user in the menu", (await texts(".menu .mi")).includes("switch user"), true);
   await A.click("[data-a=switch]");
   await A.until(`document.querySelector(".who")`);
-  check("G3 the picker", [await texts(".who b"), await A.ev(CONTRAST("#app *")), await A.ev(TAPS), await A.ev(NAMES)], [["Alex", "Sam"], [], [], []]);
+  check("G3 the picker", [await texts(".who b"), await A.ev(CONTRAST("#app *")), await A.ev(TAPS), await A.ev(NAMES)], [["Alex", "Jill"], [], [], []]);
   await A.click(`[data-a=who][data-k=${U}]`);
   await A.until(`document.querySelector(".hello")`);
   // leave the other person's devices as they were
