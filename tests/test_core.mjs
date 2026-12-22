@@ -587,7 +587,7 @@ test("C48 backup sanitiser: wrong files refused with a message; caps match the s
  const rows=n=>Object.fromEntries([...Array(n)].map((_,i)=>["r"+i,{l:"x",kind:"tick"}]));
  assert.equal(typeof C.sanitiseBackup({app:"pawday",rows:rows(100),days:{}},A),"object");
  assert.match(C.sanitiseBackup({app:"pawday",rows:rows(101),days:{}},A),/100 rows/);
- const long={app:"pawday",rows:{},days:{}};for(let i=0;i<4001;i++)long.days[addDays("2010-01-01",i)]={};assert.match(C.sanitiseBackup(long,A),/4000 days/);
+ const long={app:"pawday",rows:{},days:{}};for(let i=0;i<20001;i++)long.days[addDays("1970-01-01",i)]={};assert.match(C.sanitiseBackup(long,A),/20000 days/);
  const logs={app:"pawday",rows:{},days:{},log:Object.fromEntries([...Array(2001)].map((_,i)=>["e"+i,{title:"x",type:"book",date:"2026-01-01"}]))};
  assert.match(C.sanitiseBackup(logs,B),/2000/);assert.equal(typeof C.sanitiseBackup(logs,A),"object");
  const dense={app:"pawday",rows:{},days:{"2026-12-10":{ticks:Object.fromEntries([...Array(120)].map((_,i)=>["k"+i,1])),

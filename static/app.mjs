@@ -54,7 +54,7 @@ import {act, viewOf, diff, applyPatch, queuePatch, UI0, isoOf, addDays, isDate, 
 import {qrSvgPath} from "./qr.mjs";
 
 const root = document.getElementById("app");
-const POLL = 4000, VCHECK = 60000, TOAST = 6500, NARROW = 700, MAXFILE = 2 * 1024 * 1024;
+const POLL = 4000, VCHECK = 60000, TOAST = 6500, NARROW = 700, MAXFILE = 20 * 1024 * 1024;  // a backup is the 10 MB document at most, with line breaks
 const KINDS = ["phone", "tablet", "laptop", "desktop"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const NET = "Can't reach the server. Try again in a moment.";

@@ -239,7 +239,7 @@ export function sanitiseBackup(o,profile){
  if(!isObj(o.rows)||!isObj(o.days))return "That backup is damaged: it has no plan or no days.";
  const rk=Object.keys(o.rows).filter(k=>okKey(k)&&isObj(o.rows[k])),dk=Object.keys(o.days).filter(d=>isDate(d)&&isObj(o.days[d]));
  if(rk.length>ROWS_ME)return "That backup has more than 100 rows.";
- if(dk.length>4000)return "That backup has more than 4000 days.";
+ if(dk.length>20000)return "That backup has more than 20000 days.";
  const rows={},days={},p=isObj(o.prefs)?o.prefs:{},prefs={};
  for(const k of rk)rows[k]=cleanRow(o.rows[k]);
  for(const d of dk)days[d]=cleanDay(o.days[d]);
