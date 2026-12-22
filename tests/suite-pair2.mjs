@@ -309,4 +309,11 @@ export default async function pair2(T) {
   check("P16 the tick is gone again, reloaded from the server", await wait(A, `${tk(k16)}?.getAttribute("aria-pressed")==="false"`), true);
   await A.S("Fetch.disable");
   check("P16 nothing left in the queue", await A.ev(`localStorage.getItem("pd:alex:q")`), null);
+
+  /* ---------------- P17 an own change is applied from the patch: no download of both documents afterwards ---------------- */
+  await A.ev(`(()=>{const f=window.fetch;window.__full=0;window.fetch=async(...a)=>{const r=await f(...a);if(/state\\?me=/.test(String(a[0]))&&r.status===200)window.__full++;return r};return 1})()`);
+  await A.click(`[data-a=tick][data-k="${await A.ev(`document.querySelector("[data-a=tick][aria-pressed=false]").dataset.k`)}"]`);
+  await synced(A);
+  await sleep(4500);  // one poll at least
+  check("P17 after a tick no poll brought both documents again", await A.ev(`window.__full`), 0);
 }
