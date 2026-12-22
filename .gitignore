@@ -1,0 +1,11 @@
+# private: real profiles, plans, sticker pack, deploy notes
+config/
+# design samples and the old app hold personal data
+samples/
+legacy/
+# local runtime
+data/
+__pycache__/
+*.pyc
+node_modules/
+.env*
