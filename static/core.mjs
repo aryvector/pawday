@@ -259,8 +259,9 @@ export function act(st,a){
  let undo=0;const say=(m,u)=>{ui.toast={m,undo:!!u};if(u)undo=1};
  const pf=()=>me.prefs||{},flen=t=>t&&t.len||pf().flen||25,blen=()=>pf().blen||5,tm=ui.timer;
  const run=(t,on)=>{t.run=on;if(on)t.end=now+t.left*1000;else delete t.end};
- // list items: the day's own copy, made from the usual items the first time something changes
- const mat=(d,x,r)=>{const L=map(T(r,d),"lst");if(!L[r.k])L[r.k]=Object.fromEntries(LI(x,r).map((it,j)=>[it.id,{l:it.l,on:it.on,o:j}]));return L[r.k]};
+ // list items: the day's own copy, made from the usual items the first time something changes. `on` is stored only when
+ // set, so two devices making the copy at once never write each other's items back to open
+ const mat=(d,x,r)=>{const L=map(T(r,d),"lst");if(!L[r.k])L[r.k]=Object.fromEntries(LI(x,r).map((it,j)=>[it.id,{l:it.l,o:j,...(it.on?{on:1}:{})}]));return L[r.k]};
  const unset=(d,f,key)=>{touched.add(d);for(const t of [(me.days||{})[d],(sh.days||{})[d]])if(t&&t[f])delete t[f][key]};
  const tickOn=(d,r)=>map(T(r,d),"ticks")[r.k]=r.shared?uid:1;
  const syncList=(d,x,r)=>{const L=Object.values(mat(d,x,r)),on=L.length>0&&L.every(i=>i.on);if(on)tickOn(d,r);else unset(d,"ticks",r.k);return on};
@@ -269,7 +270,7 @@ export function act(st,a){
  const setOn=(d,x,r)=>{if(r.kind==="count"){map(T(r,d),"cnt")[r.k]=Math.max(r.n,x.cnt[r.k]||0);return}if(r.kind==="dogs"){setPaws(d,r,4);return}
   if(r.kind==="list")for(const i of Object.values(mat(d,x,r)))i.on=1;
   tickOn(d,r);if(r.k==="wake"&&d===today&&!MD(d).wakeAt)MD(d).wakeAt=clock(now);if(r.k==="walk"&&!MD(d).walkMin)MD(d).walkMin=lastWalk(d)};
- const setOff=(d,x,r)=>{unset(d,"ticks",r.k);if(r.kind==="list")for(const i of Object.values(mat(d,x,r)))i.on=0;if(r.k==="wake")delete MD(d).wakeAt;if(r.k==="walk")delete MD(d).walkMin};
+ const setOff=(d,x,r)=>{unset(d,"ticks",r.k);if(r.kind==="list")for(const i of Object.values(mat(d,x,r)))delete i.on;if(r.k==="wake")delete MD(d).wakeAt;if(r.k==="walk")delete MD(d).walkMin};
  const room=(d,n)=>Object.keys(((me.days||{})[d]||{}).extra||{}).length+n<=EXTRA;
  const move=(from,to,r)=>{map(MD(from),"moved")[r.k]=to;map(MD(to),"extra")[mvKey(from,r.k)]={...bare(r),from}};
  const yd=addDays(date,-1),yx=()=>(me.days||{})[yd]?dayOf(me,sh,P,yd,plan):null,ydOpen=x=>x?rows(x).filter(r=>counted(r)&&!away(x,r)&&!isDone(x,r)&&(!k||r.k===k)):[];
@@ -280,11 +281,11 @@ export function act(st,a){
  case "tick":{if(!r||r.kind==="info"||r.kind==="count"||r.kind==="dogs")return st;const isL=r.kind==="list",IL=isL?LI(s,r):null;
   if(s.ticks[k]){setOff(date,s,r);say(isL?`unticked ${r.l} and its items`:"unticked",1)}
   else{setOn(date,s,r);ui.newK=k;if(isL&&IL.some(x=>!x.on))say(`ticked ${r.l} and all ${IL.length} items`,1)}break}
- case "item":{if(!r||r.kind!=="list")return st;const m=mat(date,s,r);if(!m[a.i])return st;m[a.i].on=m[a.i].on?0:1;const was=!!s.ticks[k],on=syncList(date,s,r);
+ case "item":{if(!r||r.kind!=="list")return st;const m=mat(date,s,r);if(!m[a.i])return st;if(m[a.i].on)delete m[a.i].on;else m[a.i].on=1;const was=!!s.ticks[k],on=syncList(date,s,r);
   if(!was&&on){ui.newK=k;say(`all ${Object.keys(m).length} items done · ${r.l} ticked`,1)}else if(was&&!on)say(`${r.l} unticked`,1);break}
  case "irm":{if(!r||r.kind!=="list")return st;const m=mat(date,s,r),it=m[a.i];if(!it)return st;delete m[a.i];syncList(date,s,r);say("removed "+it.l,1);break}
  case "iadd":{const l=str(a.l,40).trim();if(!r||r.kind!=="list"||!l)return st;const m=mat(date,s,r),v=Object.values(m);if(v.length>=30)return st;
-  m[newKey()]={l,on:0,o:v.reduce((x,i)=>Math.max(x,i.o+1),0)};syncList(date,s,r);break}
+  m[newKey()]={l,o:v.reduce((x,i)=>Math.max(x,i.o+1),0)};syncList(date,s,r);break}
  case "iname":{const l=str(a.l,40);if(!r||r.kind!=="list"||!l.trim())return st;const m=mat(date,s,r);if(!m[a.i])return st;m[a.i].l=l;break}
  case "cinc":case "cdec":{if(!r||r.kind!=="count")return st;const c=s.cnt[k]||0,nc=clamp(c+(a.a==="cinc"?1:-1),0,99);map(T(r),"cnt")[k]=nc;
   if(c<r.n&&nc>=r.n){ui.newK=k;say(`${nc} of ${r.n} ${r.unit} · ${r.l} ticked`,1)}break}

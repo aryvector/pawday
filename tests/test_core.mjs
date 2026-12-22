@@ -670,3 +670,14 @@ test("C53 sharing gives the row a key of its own, so the other person's row of t
  // personal again: the key stays
  st=run(st,{a:"eshare",k:nk,v:"0"});assert.equal(st.me.rows[nk].l,"Morning walk");assert.equal(st.shared.rows[nk],undefined);assert.equal(V(st).ticks[nk],1);
 });
+
+test("C54 two devices tick different items of an untouched list at once: both merge patches keep both items",()=>{
+ for(const sh of [0,1]){const st0=mk();if(sh){st0.shared.rows.shop=st0.me.rows.shop;delete st0.me.rows.shop}
+  const doc=sh?"shared":"me",a=run(st0,{a:"item",k:"shop",i:"t0"}),b=run(st0,{a:"item",k:"shop",i:"t2"});
+  const pa=diff(st0[doc],a[doc]),pb=diff(st0[doc],b[doc]);
+  for(const both of [applyPatch(applyPatch(st0[doc],pa),pb),applyPatch(applyPatch(st0[doc],pb),pa)]){
+   const on=V({...st0,[doc]:both}).lst.shop.map(x=>x.on);assert.deepEqual(on,[1,0,1],doc)}}
+ // untick stores no `on:0`, so it cannot undo another device's item either
+ const st=run(mk(),{a:"tick",k:"shop"},{a:"tick",k:"shop"});assert.ok(Object.values(st.me.days[T0].lst.shop).every(i=>!("on" in i)));
+ assert.ok(!("on" in Object.values(run(mk(),{a:"iadd",k:"shop",l:"tea"}).me.days[T0].lst.shop).pop()));
+});
