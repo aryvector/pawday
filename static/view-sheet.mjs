@@ -1,7 +1,7 @@
 // pawday view "sheet": the drafting sheet, dark or light. Lifted from the approved design sample, bound to
 // the real `s` (core.mjs viewOf + the fields app.mjs adds; both documented at the top of app.mjs). Interface: render, afterPaint, tick.
 // Every user-made string goes through esc(); data-k/data-v/data-i values too.
-import {esc,safeUrl,linkLabel,hhmm,counted,isDone,away,cnt,prog,left,rows,LI,dayLbl,dayIso,yearStats,DAYN,ALL,role,rowOf,tOf,dayName,round1 as f,mmss,MON,MH,mIso,timerLen as flen,daysTxt,lvl} from "./core.mjs";
+import {esc,safeUrl,linkLabel,hhmm,counted,isDone,away,cnt,prog,left,rows,LI,dayLbl,dayIso,yearStats,DAYN,ALL,role,rowOf,tOf,dayName,round1 as f,mmss,MON,MH,mIso,timerLen as flen,daysTxt,spanTxt,lvl} from "./core.mjs";
 /* ---------------- icons: one stroke family ---------------- */
 const I={chevL:'<path d="M15 5l-7 7 7 7"/>',chevR:'<path d="M9 5l7 7-7 7"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',
  down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',up:'<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
@@ -348,7 +348,7 @@ function chipsOf(s,r){const c=[],lk=(r.links||[]).length,ty=r.types||[];
  if(r.kind==="list")c.push(`${(r.items||[]).length} items`);if(r.kind==="count")c.push(`${r.n} ${esc(r.unit)}`);if(r.kind==="timed")c.push(`${r.min} min`);if(r.kind==="dogs")c.push("4 outings");
  if(r.kind==="opt")c.push("optional");if(r.kind==="info")c.push("no tick");
  if(counted(r)&&r.streak)c.push("streak");if(counted(r)&&r.goal)c.push(`${r.goal}/week`);
- const d=daysTxt(r.days);if(d!=="every day")c.push(d);if(ty.length)c.push(esc(s.types.filter(x=>ty.includes(x[0])).map(x=>x[1]).join(" / ")||"some days"));
+ const d=daysTxt(r.days);if(d!=="every day")c.push(d);if(r.start||r.end)c.push(spanTxt(r));if(ty.length)c.push(esc(s.types.filter(x=>ty.includes(x[0])).map(x=>x[1]).join(" / ")||"some days"));
  if(r.note)c.push("note");if(lk)c.push(lk+" link"+(lk>1?"s":""));
  return c.map(x=>`<i class="ch">${x}</i>`).join("")+(r.shared?'<i class="ch sh">shared</i>':"")}
 const step=(a,k,lab,val,dec,inc)=>`<div class="stp2"><span class="lab">${lab}</span><button class="ib sb" data-a="${a}" data-k="${k}" data-v="-1" aria-label="less: ${lab}"${dec?"":" disabled"}>−</button><b>${val}</b><button class="ib sb" data-a="${a}" data-k="${k}" data-v="1" aria-label="more: ${lab}"${inc?"":" disabled"}>+</button></div>`;

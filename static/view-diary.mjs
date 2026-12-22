@@ -1,7 +1,7 @@
 // pawday view "diary": the sticker diary with two kawaii cockapoos. Every character is original.
 // Lifted from the approved design sample by script, bound to the s of core.mjs. The interface is at the top of app.mjs.
 import {esc, safeUrl, linkLabel, hhmm, rows, counted, isDone, away, cnt, prog, left, LI, dayLbl, dayIso, yearStats,
-  ALL, DAYN, LK, LT, lyear, lcnt, lgoal, won, nOf, role, tOf, dayName, round1 as f, mmss, MON, MH, mIso, timerLen as flen, daysTxt, lvl} from "./core.mjs";
+  ALL, DAYN, LK, LT, lyear, lcnt, lgoal, won, nOf, role, tOf, dayName, round1 as f, mmss, MON, MH, mIso, timerLen as flen, daysTxt, spanTxt, lvl} from "./core.mjs";
 
 /* ---------------- drawing helpers ---------------- */
 // scalloped ellipse: n curls around (cx,cy); b = how far each curl bulges; rot in degrees
@@ -307,7 +307,7 @@ const BX=`<span class="bx"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="
 function chipsOf(s,r){const c=[],lk=(r.links||[]).length;
  if(r.kind==="list")c.push(`${(r.items||[]).length} items`);if(r.kind==="count")c.push(`${r.n} ${esc(r.unit)}`);if(r.kind==="timed")c.push(`${r.min} min`);
  if(r.kind==="opt")c.push("optional");if(r.kind==="info")c.push("no tick");
- if(counted(r)&&r.streak)c.push("streak");if(counted(r)&&r.goal)c.push(`${r.goal}/week`);
+ if(counted(r)&&r.streak)c.push("streak");if(counted(r)&&r.goal)c.push(`${r.goal}/week`);if(r.start||r.end)c.push(spanTxt(r));
  const d=daysTxt(r.days);if(d!=="every day")c.push(d);if(r.types&&r.types.length)c.push(esc(r.types.map(t=>(s.types.find(x=>x[0]===t)||[t,t])[1]).join(" / ")));if(r.note)c.push("note");if(lk)c.push(lk+" link"+(lk>1?"s":""));
  return c.map(x=>`<i class="ch">${x}</i>`).join("")+(r.shared?'<i class="ch sh">shared</i>':"")}
 const step=(a,k,lab,val,dec,inc)=>`<div class="stp"><span class="lab">${lab}</span><button class="ib sb" data-a="${a}" data-k="${k}" data-v="-1" aria-label="less: ${lab}"${dec?"":" disabled"}>−</button><b>${val}</b><button class="ib sb" data-a="${a}" data-k="${k}" data-v="1" aria-label="more: ${lab}"${inc?"":" disabled"}>+</button></div>`;

@@ -90,6 +90,7 @@ export const mmss=v=>Math.floor(v/60)+":"+String(v%60).padStart(2,"0");
 export const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],MH=["M","T","W","T","F","S","S"];
 export const mIso=(s,n)=>new Date(Date.UTC(+s.date.slice(0,4),+s.date.slice(5,7)-1+n,1)).toISOString().slice(0,10); // the 1st of the month n months away
 export const timerLen=(s,t)=>t&&t.len||s.flen; // a timed row brings its own length
+export const spanTxt=r=>[r.start&&"from ",r.start,r.end&&(r.start?" to ":"until "),r.end].filter(Boolean).map(x=>isDate(x)?+x.slice(8)+" "+MON[+x.slice(5,7)-1]:x).join("");
 export const daysTxt=d=>{const j=(d||ALL).join("");return j==="0123456"?"every day":j==="01234"?"Mon–Fri":j==="56"?"weekends":(d||ALL).map(x=>DAYN[x].slice(0,2)).join(" ")};
 export const lvl=p=>p<=0?0:p<40?1:p<70?2:p<100?3:4; // heatmap shade of a done %
 
@@ -120,7 +121,7 @@ const bare=r=>{const {k,shared,now,from,fromDate,today,...f}=r;return f};
 export function planOf(me,shared){const mr=me.rows||{},sr=(shared&&shared.rows)||{},seen=new Set(),out=[];
  const put=k=>{if(seen.has(k))return;const r=mr[k]||sr[k];if(!r)return;seen.add(k);out.push(mr[k]?{...r,k}:{...r,k,shared:1})};
  (me.order||[]).forEach(put);Object.keys(mr).forEach(put);Object.keys(sr).forEach(put);return out}
-const onDay=(s,r)=>(r.days||ALL).includes(s.wd)&&(!(r.types&&r.types.length)||r.types.includes(s.type));
+const onDay=(s,r)=>(r.days||ALL).includes(s.wd)&&(!(r.types&&r.types.length)||r.types.includes(s.type))&&!(r.start>s.date)&&!(r.end<s.date);
 const tOn=(r,d)=>(r.at&&r.at[d])||r.t;
 export const rows=s=>[...s.plan.filter(r=>onDay(s,r)).map(r=>r.at&&r.at[s.date]?{...r,t:r.at[s.date]}:r),...s.extra];
 // a list task's items for the day: the usual items until the day's own copy exists
@@ -236,6 +237,7 @@ export function cleanRow(r){const kind=ROWKINDS.includes(r.kind)?r.kind:"tick",a
  return {l:str(r.l,40).trim()||"row",t:str(r.t,12),kind,s:str(r.s,60),days:days.length?days:ALL.slice(),...(types.length?{types}:{}),streak:r.streak?1:0,goal:int(r.goal,0,7,0),
   ...(kind==="list"?{items:arr(r.items).map(x=>str(x,40).trim()).filter(Boolean).slice(0,30)}:{}),...(kind==="count"?{n:int(r.n,1,30,8),unit:str(r.unit,16)||"times"}:{}),...(kind==="timed"?{min:int(r.min,5,120,20)}:{}),
   note:str(r.note,140),links:arr(r.links).slice(0,5).map(webUrl).filter(Boolean),...(okKey(r.st)?{st:r.st}:{}),
+  ...(isDate(r.start)?{start:r.start}:{}),...(isDate(r.end)?{end:r.end}:{}),
   ...(isObj(r.at)?(at=>Object.keys(at).length?{at}:{})(Object.fromEntries(Object.entries(r.at).filter(([d,v])=>isDate(d)&&typeof v==="string").slice(0,31).map(([d,v])=>[d,str(v,12)]))):{})}}
 function cleanDay(x){const d={},flags=o=>Object.fromEntries(ents(o,100).filter(([,v])=>v===1||v===true).map(([k])=>[k,1]));
  if(okKey(x.type))d.type=x.type;

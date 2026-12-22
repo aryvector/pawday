@@ -783,3 +783,13 @@ test("C65 dated times: a row shows its time for that date, the wake goal follows
  assert.deepEqual(C.cleanRow({l:"w",at:{[T0]:"8:15","bad":"x","2026-02-30":"1",[T0.replace("10","11")]:5}}).at,{[T0]:"8:15"});
  assert.equal(C.cleanRow({l:"w",at:{bad:"x"}}).at,undefined);assert.equal(C.cleanRow({l:"w",at:"8:15"}).at,undefined);
 });
+
+test("C66 show from / until: a row is on only inside its dates, streaks skip the days outside, the chip names the dates, backups keep valid dates",()=>{
+ const st=mk();st.me.rows.tea={...st.me.rows.tea,start:"2026-12-11",end:"2026-12-12"};st.me.rows.bed={...st.me.rows.bed,end:"2026-12-09"};
+ assert.ok(!R(V(st),"tea"));assert.ok(R(V({...st,date:"2026-12-11"}),"tea"));assert.ok(R(V({...st,date:"2026-12-12"}),"tea"));
+ assert.ok(!R(V({...st,date:"2026-12-13"}),"tea"));assert.ok(!R(V(st),"bed"));assert.ok(R(V({...st,date:"2026-12-09"}),"bed"));
+ assert.deepEqual([C.spanTxt({start:"2027-01-04"}),C.spanTxt({end:"2027-01-03"}),C.spanTxt({start:"2026-12-11",end:"2026-12-12"}),C.spanTxt({})],["from 4 Jan","until 3 Jan","from 11 Dec to 12 Dec",""]);
+ const w={...mk()};w.me.rows.wake={...w.me.rows.wake,start:"2026-12-09"};w.me.days["2026-12-08"]={};w.me.days["2026-12-09"]={ticks:{wake:1}};w.me.days[T0]={ticks:{wake:1}};
+ assert.equal(V(w).streakL.find(x=>x[0]==="Wake up")[1],2);
+ const c=C.cleanRow({l:"x",start:"2027-01-04",end:"soon"});assert.equal(c.start,"2027-01-04");assert.equal(c.end,undefined);
+});
