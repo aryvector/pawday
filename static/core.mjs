@@ -80,6 +80,7 @@ const clock=t=>{const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinute
 const mins=v=>{const m=/^(\d{1,2}):(\d{2})/.exec(v||"");return m?+m[1]*60+ +m[2]:null};
 export const dayLbl=(s,i)=>lbl(addDays(s.date,i));
 export const dayIso=(s,i)=>addDays(s.date,i);
+export const dayName=s=>s.isToday?"today":lbl(s.date); // the day on screen, for "add for today" / "add for Tue 9"
 
 /* ---------------- small helpers ---------------- */
 const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -279,7 +280,7 @@ export function act(st,a){
  const me=structuredClone(st.me),sh=structuredClone(st.shared||{}),ui=structuredClone(st.ui),P=st.profile,uid=P.id,date=st.date,today=st.today,now=a.now??Date.now(),k=a.k;
  const plan=planOf(me,sh),s=dayOf(me,sh,P,date,plan),R=key=>[...s.plan,...s.extra].find(r=>r.k===key),def=key=>(me.rows||{})[key]||(sh.rows||{})[key];
  const touched=new Set(),MD=(d=date)=>{touched.add(d);return map(map(me,"days"),d)},SD=(d=date)=>{touched.add(d);return map(map(sh,"days"),d)},T=(r,d)=>r.shared?SD(d):MD(d);
- let undo=0;const say=(m,u)=>{ui.toast={m,undo:!!u};if(u)undo=1};
+ let undo=0;const say=(m,u)=>{ui.toast={m,undo:!!u};if(u)undo=1},dn=date===today?"today":lbl(date);
  const pf=()=>me.prefs||{},flen=t=>t&&t.len||pf().flen||25,blen=()=>pf().blen||5,tm=ui.timer;
  const run=(t,on)=>{t.run=on;if(on)t.end=now+t.left*1000;else delete t.end};
  // the timer ticks the day it was started on, whatever day is on screen now
@@ -307,7 +308,7 @@ export function act(st,a){
  switch(a.a){
  // the day
  case "tick":{if(!r||r.kind==="info"||r.kind==="count"||r.kind==="dogs")return st;const isL=r.kind==="list",IL=isL?LI(s,r):null;
-  if(s.ticks[k]){setOff(date,s,r);say(isL?`unticked ${r.l} and its items`:"unticked",1)}
+  if(s.ticks[k]){setOff(date,s,r);say(isL?`unticked ${r.l} and its items`:`unticked ${r.l}`,1)}
   else{setOn(date,s,r);ui.newK=k;if(isL&&IL.some(x=>!x.on))say(`ticked ${r.l} and all ${IL.length} items`,1)}break}
  case "item":{if(!r||r.kind!=="list")return st;const m=mat(date,s,r);if(!m[a.i])return st;if(m[a.i].on)delete m[a.i].on;else m[a.i].on=1;const was=!!s.ticks[k],on=syncList(date,s,r);
   if(!was&&on){ui.newK=k;say(`all ${Object.keys(m).length} items done · ${r.l} ticked`,1)}else if(was&&!on)say(`${r.l} unticked`,1);break}
@@ -323,17 +324,17 @@ export function act(st,a){
   // a copy that was moved on again goes too, so the row never shows twice
   while(to){const ck=mvKey(from,key),t=(me.days||{})[to];touched.add(to);if(!t)break;const nx=(t.moved||{})[ck];
    for(const f of ["extra","ticks","cnt","lst","skip","moved"])if(t[f])delete t[f][ck];from=to;key=ck;to=nx}break}
- case "skip":if(!r)return st;map(MD(),"skip")[k]=1;ui.menu=null;say("skipped for today",1);break;
+ case "skip":if(!r)return st;map(MD(),"skip")[k]=1;ui.menu=null;say(`skipped for ${dn}`,1);break;
  case "unskip":if(!s.skip[k])return st;unset(date,"skip",k);break;
  case "type":if(!s.kinds.some(x=>x[0]===k))return st;MD().type=k;break;
  case "mood":case "energy":{const n=+k;if(!(n>=1&&n<=5))return st;if(s[a.a]===n)delete MD()[a.a];else MD()[a.a]=n;break}
  case "note":{const v=str(a.v,280);if(v)MD().note=v;else delete MD().note;break}
  case "wakeset":if(typeof a.v!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(a.v))return st;MD().wakeAt=a.v;break;
  case "walkset":if(!Number.isInteger(a.v)||a.v<0||a.v>600)return st;MD().walkMin=a.v;break;
- case "addrow":{const l=str(a.l,40).trim();if(!l)return st;if(!room(date,1)){say(`today is full: ${EXTRA} extra rows at most`);break}map(MD(),"extra")[newKey()]={l,t:str(a.t,12).trim(),kind:"tick",...(okKey(a.st)?{st:a.st}:{})};
-  ui.addOpen=0;ui.addDraft="";say("added for today",1);break}
+ case "addrow":{const l=str(a.l,40).trim();if(!l)return st;if(!room(date,1)){say(`${dn} is full: ${EXTRA} extra rows at most`);break}map(MD(),"extra")[newKey()]={l,t:str(a.t,12).trim(),kind:"tick",...(okKey(a.st)?{st:a.st}:{})};
+  ui.addOpen=0;ui.addDraft="";say(`added for ${dn}`,1);break}
  case "ydo":{const x=yx(),open=ydOpen(x);if(!open.length)return st;open.forEach(q=>setOn(yd,x,q));ui.ydOpen=0;say(k?`${open[0].l} done on ${lbl(yd)}`:"yesterday is filled in",1);break}
- case "ydc":{const x=yx(),open=ydOpen(x);if(!open.length)return st;if(!room(date,open.length)){say(`today is full: ${EXTRA} extra rows at most`);break}open.forEach(q=>move(yd,date,q));ui.ydOpen=0;say(k?`${open[0].l} carried to today`:`${open.length} carried to today`,1);break}
+ case "ydc":{const x=yx(),open=ydOpen(x);if(!open.length)return st;if(!room(date,open.length)){say(`${dn} is full: ${EXTRA} extra rows at most`);break}open.forEach(q=>move(yd,date,q));ui.ydOpen=0;say(k?`${open[0].l} carried to ${dn}`:`${open.length} carried to ${dn}`,1);break}
  case "theme":case "look":{const cur=pf().theme||(P.style==="diary"?"light":"dark"),v=["dark","light"].includes(a.v)?a.v:cur==="dark"?"light":"dark";if(v===cur)return st;map(me,"prefs").theme=v;break}
  // ui only
  case "lexp":ui.exp[k]=!ui.exp[k];break;
@@ -370,7 +371,7 @@ export function act(st,a){
  // edit plan
  case "esave":if(!dr)return st;dr.l=dr.l.trim()||"row";dr.t=dr.t.trim();if(dr.items)dr.items=dr.items.map(x=>x.trim()).filter(Boolean);ui.editing=null;ui.lerr="";break;
  case "up":case "down":{const ks=plan.map(q=>q.k),i=ks.indexOf(k),j=a.a==="up"?i-1:i+1;if(i<0||j<0||j>=ks.length)return st;[ks[i],ks[j]]=[ks[j],ks[i]];me.order=ks;break}
- case "rm":{if(!dr)return st;if((me.rows||{})[k])delete me.rows[k];else delete sh.rows[k];me.order=plan.map(q=>q.k).filter(x=>x!==k);if(ui.editing===k)ui.editing=null;say("removed "+dr.l,1);break}
+ case "rm":{if(!dr)return st;if((me.rows||{})[k])delete me.rows[k];else delete sh.rows[k];me.order=plan.map(q=>q.k).filter(x=>x!==k);if(ui.editing===k)ui.editing=null;say("deleted "+dr.l,1);break}
  case "etype":{if(!dr||!ROWKINDS.includes(a.v))return st;dr.kind=a.v;if(a.v==="list"&&!dr.items)dr.items=[];if(a.v==="count"&&!dr.n){dr.n=8;dr.unit=dr.unit||"times"}if(a.v==="timed"&&!dr.min)dr.min=20;break}
  case "egoal":if(!dr)return st;dr.goal=clamp((dr.goal||0)+sign(a.v),0,7);break;
  case "egn":if(!dr||!dr.n)return st;dr.n=clamp(dr.n+sign(a.v),1,30);break;
@@ -384,7 +385,7 @@ export function act(st,a){
  case "eitem":if(!dr||!dr.items||!(+a.i in dr.items))return st;dr.items[+a.i]=str(a.l,40);break;
  case "elrm":if(!dr||!dr.links||!(+a.i in dr.links))return st;dr.links.splice(+a.i,1);break;
  case "link":{if(!dr||!str(a.u,2000).trim())return st;const u=webUrl(a.u);
-  if(!u)ui.lerr="That link can't be saved. Only web links (http:// or https://) work here.";else if((dr.links||[]).length>=5)ui.lerr="Up to 5 links on a task.";else{dr.links=[...(dr.links||[]),u];ui.lerr=""}break}
+  if(!u)ui.lerr="That link can't be saved. Only web links (http:// or https://) work here.";else if((dr.links||[]).length>=5)ui.lerr="Up to 5 links on a row.";else{dr.links=[...(dr.links||[]),u];ui.lerr=""}break}
  case "eflag":if(!dr||a.v!=="streak")return st;dr.streak=dr.streak?0:1;break;
  case "eshare":{if(a.v==="1"&&(me.rows||{})[k]&&Object.keys(sh.rows||{}).length>=ROWS_SHARED){say(`${ROWS_SHARED} shared rows at most`);break}
   // a shared row gets a fresh key: the other person may have a row of their own under this one (starter keys such as walk).

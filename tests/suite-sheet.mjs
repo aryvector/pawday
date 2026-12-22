@@ -43,6 +43,7 @@ export default async function sheet(T) {
   // S2 another day: yesterday gets some ticks, then the banner offers the rest
   await A.click(".dnav [data-a=day]");
   check("S2 the previous day opens", [await A.text(".hello .date"), await A.ev(`document.querySelector('.dnav [data-a=day][aria-current]')`)], ["Wednesday 9 December", null]);
+  check("S2 the words follow the day on screen", [await A.text("[data-a=add]"), await A.text(".types .lab"), await A.text(".secth p")], ["add for Wed 9", "the day was", "// parts list · the plan"]);
   for (const k of ["wake", "walk", "shop", "bed"]) await A.click(`[data-a=tick][data-k=${k}]`);
   check("S2 ticks on that day", await pct(), "40%");
   await synced();
@@ -60,7 +61,7 @@ export default async function sheet(T) {
   check("S2 undo the carry", [await count(".items>li"), await A.text(".yd .lk")], [7, "yesterday: 3 left · fill in"]);
   await A.click("[data-a=ydopen]");
   await A.click(".ydp>.btns [data-a=ydo]:not([data-k])");
-  check("S2 fill in all of yesterday", [await toast(), await A.text(".yd")], ["yesterday is filled in", "yesterday: all filled in"]);
+  check("S2 fill in all of yesterday", [await toast(), await A.text(".yd")], ["yesterday is filled in", "yesterday: nothing left open"]);
 
   // S3 tick, skip, undo; the dogs walk; wake time and walk length can be corrected
   // (this machine may ask for reduced motion: say no here, S18 checks the reduced case)
@@ -86,7 +87,7 @@ export default async function sheet(T) {
   await undo();
   check("S3 undo skip", [await pct(), await toast()], ["20%", null]);
   await A.click("[data-a=tick][data-k=walk]");
-  check("S3 untick", [await pct(), await toast()], ["10%", "unticked"]);
+  check("S3 untick", [await pct(), await toast()], ["10%", "unticked Walk the dogs"]);
   await undo();
   check("S3 undo untick", await pct(), "20%");
 
@@ -275,7 +276,7 @@ export default async function sheet(T) {
   check("S10 an empty name is refused", (await elist()).includes("Read a book"), true);
   await A.click("[data-a=edit][data-k=bed]");
   await A.click("[data-a=rm][data-k=bed]");
-  check("S10 delete", [await toast(), (await elist()).includes("Bed"), await has(".edb")], ["removed Bed", false, false]);
+  check("S10 delete", [await toast(), (await elist()).includes("Bed"), await has(".edb")], ["deleted Bed", false, false]);
   await undo();
   check("S10 undo delete", (await elist()).includes("Bed"), true);
   await A.click("[data-a=newrow]");

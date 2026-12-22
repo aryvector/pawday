@@ -294,7 +294,7 @@ async function shell() {
   await A.click(`[data-a=rmdev][data-k="${mine}"]`);
   await A.click(`[data-a=rmok][data-k="${mine}"]`);
   await A.until(`document.querySelector("#day")?.dataset.user==="alex"`);
-  check("B12 signing out opens the person still paired", await A.text("#toast"), "This device is signed out.");
+  check("B12 signing out opens the person still paired", await A.text("#toast"), "Signed out of Sam on this device.");
   check("B12 api/me lists only Alex", await A.ev(`fetch("api/me").then(r=>r.json()).then(a=>a.map(p=>p.id))`), ["alex"]);
   check("B12 Sam's local data is gone", await lsKeys(A, "sam"), []);
 

@@ -380,7 +380,7 @@ test("C32 reorder: up and down over the whole plan, ends refused",()=>{
 
 test("C33 remove a row, undo brings it back",()=>{
  let st=run(mk(),{a:"edit",k:"bed"},{a:"rm",k:"bed"});
- assert.equal(st.me.rows.bed,undefined);assert.ok(!st.me.order.includes("bed"));assert.equal(st.ui.editing,null);assert.equal(V(st).toast.m,"removed Bed");
+ assert.equal(st.me.rows.bed,undefined);assert.ok(!st.me.order.includes("bed"));assert.equal(st.ui.editing,null);assert.equal(V(st).toast.m,"deleted Bed");
  st=run(st,{a:"undo"});assert.deepEqual(st.me.rows.bed,ROWS.bed);assert.ok(st.me.order.includes("bed"));
  assert.equal(run(mk(),{a:"rm",k:"feed"}).shared.rows.feed,undefined);
 });
@@ -418,7 +418,7 @@ test("C35 usual list items and links: add, rename, remove, web links only, at mo
  st=run(st,{a:"link",k:"shop",u:"https://example.com/it's"});assert.match(st.ui.lerr,/Only web links/,"a quote the server refuses");
  for(let i=0;i<5;i++)st=run(st,{a:"link",k:"shop",u:`example.com/${i}`});
  assert.deepEqual(st.me.rows.shop.links,[0,1,2,3,4].map(i=>`https://example.com/${i}`));assert.equal(st.ui.lerr,"");
- st=run(st,{a:"link",k:"shop",u:"https://example.org"});assert.equal(st.ui.lerr,"Up to 5 links on a task.");
+ st=run(st,{a:"link",k:"shop",u:"https://example.org"});assert.equal(st.ui.lerr,"Up to 5 links on a row.");
  st=run(st,{a:"elrm",k:"shop",i:"0"});assert.equal(st.me.rows.shop.links.length,4);
  assert.equal(run(st,{a:"link",k:"shop",u:"   "}),st);
  st=run(st,{a:"esave",k:"shop"});assert.deepEqual(st.me.rows.shop.items,["oat milk","rice","bread"]);
@@ -751,4 +751,14 @@ test("C62 the year view's current streak carries over 1 January, like the day vi
  const N2=new Date(2027,0,3,12).getTime(),st=mk({date:"2027-01-03",today:"2027-01-03",ui:UI0("2027-01-03")});
  for(let i=0;i<10;i++)st.me.days[addDays("2026-12-25",i)]={ticks:{wake:1}};
  const s=V(st,N2);assert.equal(s.curOf("wake"),10);assert.equal(Object.fromEntries(s.streakL)["Wake up"],10);
+});
+
+test("C63 toasts name the day on screen when it is not today, and the row that was unticked",()=>{
+ const y=addDays(T0,-1),p=mk({date:y});
+ assert.equal(V(run(p,{a:"skip",k:"wake"})).toast.m,"skipped for Wed 9");assert.equal(V(run(mk(),{a:"skip",k:"wake"})).toast.m,"skipped for today");
+ assert.equal(V(run(p,{a:"addrow",l:"Call"})).toast.m,"added for Wed 9");
+ assert.equal(V(run(mk(),{a:"tick",k:"wake"},{a:"tick",k:"wake"})).toast.m,"unticked Wake up");
+ assert.equal(C.dayName(V(p)),"Wed 9");assert.equal(C.dayName(V(mk())),"today");
+ const f=mk({date:y});for(let i=0;i<30;i++)f.me.days[y]={...f.me.days[y],extra:{...(f.me.days[y]||{}).extra,["x"+i]:row("x")}};
+ assert.equal(V(run(f,{a:"addrow",l:"One more"})).toast.m,"Wed 9 is full: 30 extra rows at most");
 });
