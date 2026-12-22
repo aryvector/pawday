@@ -50,7 +50,7 @@
 //   Escape closes the top overlay (restore, device remove, menu, log form, goal, notes, add form, editor, stopped timer).
 // App actions (the rest go to core act): who k=<user>, notme, switch, day v=<YYYY-MM-DD>, reload, csv, backup,
 //   rmok k=<device id>, qr, qrx, qrcopy, rstok; forms pair (fields dn, kind) and paste (field link).
-import {act, viewOf, diff, applyPatch, queuePatch, UI0, isoOf, addDays, isDate, prog, sanitiseBackup, backupOf, csvOf} from "./core.mjs";
+import {act, viewOf, diff, applyPatch, queuePatch, UI0, isoOf, addDays, isDate, prog, sanitiseBackup, backupOf, csvOf, lbl} from "./core.mjs";
 import {qrSvgPath} from "./qr.mjs";
 
 const root = document.getElementById("app");
@@ -184,11 +184,20 @@ function rebuild() {
 
 function saveQueue() { lsSet(key(P.id, "q"), queue.length ? queue : null); if (!queue.length) waiting = 0; }
 
+// what a refused patch held, in the user's words (days whose only change is their sum are left out)
+function lost(p) {
+  const me = p.me || {}, sh = p.shared || {}, days = new Set();
+  for (const x of [me.days, sh.days]) for (const [d, v] of Object.entries(x || {})) if (!v || Object.keys(v).some(f => f !== "sum")) days.add(d);
+  const what = [...[...days].sort().map(lbl), ...(me.rows || me.order || sh.rows ? ["the plan"] : []), ...(me.prefs ? ["settings"] : []),
+    ...(me.log || me.logGoals ? ["the finished log"] : [])];
+  return `The server refused changes to ${what.join(", ") || "this page"}, so they were undone.`;
+}
+
 // one patch at a time, oldest first; resolves when the queue is empty or the server cannot be reached
 function flush() {
   if (flushing || !queue.length || !P) return flushing || Promise.resolve();
   return flushing = (async () => {
-    let sent = 0;
+    let stale = 0;
     try {
       while (queue.length && P) {
         const u = P.id, p = queue[0];
@@ -196,11 +205,18 @@ function flush() {
         try { r = await userApi("PATCH", "state", p); } catch (e) { if (!(e instanceof Gone)) setLive("off"); return; }
         if (!P || P.id !== u) return;
         if (r.status >= 500 || r.status === 429) { setLive("off"); return; }  // the server is there but busy: try again later
-        queue = queue.slice(1); saveQueue(); gen++; sent++;
-        if (!r.ok) { server = {...server, me: {...server.me, rev: -1}}; say("A change could not be saved, so it was undone.", false); }  // refused: reload the truth
+        queue = queue.slice(1); saveQueue(); gen++;
+        if (r.ok) {
+          // nothing else changed on the server (each sent part is one rev on): apply the patch here instead of downloading
+          // both whole documents again
+          const j = await r.json().catch(() => ({}));
+          if (["me", "shared"].every(d => j[d] === server[d].rev + (p[d] ? 1 : 0)))
+            server = {me: p.me ? {...applyPatch(server.me, p.me), rev: j.me} : server.me, shared: p.shared ? {...applyPatch(server.shared, p.shared), rev: j.shared} : server.shared};
+          else stale = 1;
+        } else { server = {...server, me: {...server.me, rev: -1}}; stale = 1; say(lost(p), false); }  // refused: reload the truth
         setLive("on");
       }
-    } finally { flushing = null; if (sent) poll(); }
+    } finally { flushing = null; if (stale) poll(); }
   })();
 }
 
@@ -325,6 +341,7 @@ function commit(next, repaint = true) {
 
 function dispatch(a, input = false) {
   if (Object.hasOwn(APP, a.a)) return APP[a.a](a);
+  if (a.a === "undo" && st && st.ui.undo && st.ui.undo.put) return unrestore();
   if (!st) return;
   const next = act(st, {...a, now: Date.now()});
   if (next === st) return;
@@ -361,6 +378,29 @@ async function readBackup(input) {
   const x = sanitiseBackup(o, P);
   if (typeof x === "string") return say(x);
   dispatch({a: "restore", data: x});
+}
+
+// the whole own document by PUT (a restore and its undo: as a PATCH it could pass the 256 KB limit); true once stored
+async function putMe(me, refused) {
+  const {rev, ...doc} = me;
+  gen++;  // polls already running may hold the old document: ignore them
+  let r;
+  try { r = await userApi("PUT", "state", doc); } catch (e) { if (!(e instanceof Gone)) say(NET); return false; }
+  if (!r.ok) { say(refused); return false; }
+  const nrev = (await r.json()).me;
+  gen++;
+  server = {...server, me: {...structuredClone(doc), rev: nrev}};
+  return true;
+}
+
+// undo of a restore puts back the document from before it
+async function unrestore() {
+  await flush();
+  if (queue.length) return say("Undoing needs a connection. Try again when you're back online.");
+  if (!await putMe(st.ui.undo.put, "The server refused that. Nothing changed.")) return;
+  st = {...st, ui: {...st.ui, undo: null, toast: null}};
+  rebuild();
+  paint();
 }
 
 const APP = {
@@ -406,15 +446,9 @@ const APP = {
     if (!st || !st.ui.restore) return;
     await flush();
     if (queue.length) return say("Restoring needs a connection. Try again when you're back online.");
-    const next = act(st, {a: "rstok", now: Date.now()}), {rev, ...doc} = next.me;
-    gen++;  // polls already running may hold the old document: ignore them
-    let r;
-    try { r = await userApi("PUT", "state", doc); } catch (e) { if (!(e instanceof Gone)) say(NET); return; }
-    if (!r.ok) return say("The server refused that backup. Nothing changed.");
-    const nrev = (await r.json()).me;
-    gen++;
-    server = {...server, me: {...structuredClone(doc), rev: nrev}};
-    st = {...st, ui: next.ui};
+    const old = st.me, next = act(st, {a: "rstok", now: Date.now()});
+    if (!await putMe(next.me, "The server refused that backup. Nothing changed.")) return;
+    st = {...st, ui: {...next.ui, undo: {put: old}}};
     rebuild();
     if (st.ui.toast) { st.ui.toast.at = Date.now(); armToast(); }
     acted = 1;

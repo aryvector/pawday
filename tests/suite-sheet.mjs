@@ -345,8 +345,25 @@ export default async function sheet(T) {
   check("S12 restored: the hostile row is plain text", [(await rowText(evil)) !== null, await rowText("Wake up"), await has("#pwn")], [true, null, false]);
   await A.click("[data-a=notes][data-k=wake]");
   check("S12 the backup's note is text, only web links survive", [await A.text(".np .nn"), await A.ev(`[...document.querySelectorAll(".np a")].map(a=>a.getAttribute("href"))`)], ["<script>alert(1)</script>", ["https://ok.example.com/a"]]);
-  await undo();
+  await undo();  // the old document goes back to the server first (PUT), then shows
+  await A.until(`document.querySelectorAll(".items .l")[1]?.textContent==="Wake up"`).catch(() => 0);
   check("S12 undo the restore", (await names(".items .l")).split("|").slice(0, 2).join("|"), "Walk the dogs|Wake up");
+  // undo of a restore when the document before it is bigger than a patch may be (256 KB): the old document goes back by PUT
+  const big = {...backup, days: {...backup.days}}, bigf = join(dl, "big.json"), restore = async f => {
+    await A.setFile('input[data-f="file"]', f);
+    await A.until(`document.querySelector("#restore")`);
+    await A.click("[data-a=rstok]");
+    await A.until(`!document.querySelector("#restore")`);
+  };
+  for (let i = 0; i < 1500; i++) big.days[new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10)] = {note: "n".repeat(200)};
+  writeFileSync(bigf, J(big));
+  await restore(bigf);
+  await restore(hostile);
+  await undo();
+  const ndays = () => A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>Object.keys(j.me.days).length)`);
+  for (let i = 0; i < 50 && await ndays() < 1500; i++) await sleep(100);
+  check("S12 undo of a restore brings back a document over 256 KB", await ndays() >= 1500, true);
+  await restore(bk);  // back to the plan as it was before S12
 
   // S13 theme: light, kept after a reload, contrast in both
   const contrast = `(()=>{const L=c=>{const m=c.match(/[\\d.]+/g).map(Number).slice(0,3).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*m[0]+.7152*m[1]+.0722*m[2]};

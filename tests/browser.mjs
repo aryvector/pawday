@@ -95,6 +95,8 @@ async function newPage(name) {
       await S("DOM.setFileInputFiles", {files: [file], objectId: result.objectId});
     },
     downloads: dir => send("Browser.setDownloadBehavior", {behavior: "allow", browserContextId, downloadPath: dir}),
+    // CDP events of this page, e.g. on("Fetch.requestPaused", params => ...)
+    on: (method, f) => listeners.push(m => { if (m.sessionId === sessionId && m.method === method) f(m.params); }),
   };
   return P;
 }

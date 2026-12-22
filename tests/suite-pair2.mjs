@@ -274,4 +274,39 @@ export default async function pair2(T) {
   await synced(A);
   const sh14 = (await state(A)).shared.days;
   check("P14 each shared tick sits on its own date", [sh14[NEXT].ticks[W], sh14[DAY].ticks[W], sh14[DAY].ticks[Bd], sh14[NEXT].ticks[Bd]], ["alex", "alex", "alex", undefined]);
+
+  /* ---------------- P15 a change made while a patch is on its way goes after it, and both reach the server ---------------- */
+  // A's PATCH requests are held in the browser (CDP Fetch) until released; P16 answers them with a 400 instead
+  let mode = "hold";
+  const held = [];
+  A.on("Fetch.requestPaused", p => {
+    if (mode === "hold") held.push(p.requestId);
+    else if (mode === "refuse") A.S("Fetch.fulfillRequest", {requestId: p.requestId, responseCode: 400, responseHeaders: [{name: "Content-Type", value: "application/json"}],
+      body: Buffer.from(J({error: "bad days"})).toString("base64")});
+    else A.S("Fetch.continueRequest", {requestId: p.requestId});
+  });
+  await synced(A);
+  await A.S("Fetch.enable", {patterns: [{urlPattern: "*/api/u/alex/state", requestStage: "Request"}]});
+  const two = await A.ev(`[...document.querySelectorAll("[data-a=tick][aria-pressed=false]")].slice(0,2).map(b=>b.dataset.k)`);
+  await A.click(`[data-a=tick][data-k="${two[0]}"]`);
+  for (let i = 0; i < 50 && !held.length; i++) await sleep(100);
+  await A.click(`[data-a=tick][data-k="${two[1]}"]`);
+  await sleep(300);
+  check("P15 the first patch is held, the second waits behind it", [held.length, await A.ev(`JSON.parse(localStorage.getItem("pd:alex:q")).length`)], [1, 2]);
+  mode = "pass";
+  await A.S("Fetch.continueRequest", {requestId: held[0]});
+  await synced(A);
+  await A.S("Fetch.disable");
+  const s15 = await state(A), on15 = k => !!(s15.me.days[NEXT]?.ticks?.[k] || s15.shared.days[NEXT]?.ticks?.[k]);
+  check("P15 both ticks are on the server", two.map(on15), [true, true]);
+
+  /* ---------------- P16 a refused patch: the message names what was undone, the screen shows the server's state again ---------------- */
+  mode = "refuse";
+  await A.S("Fetch.enable", {patterns: [{urlPattern: "*/api/u/alex/state", requestStage: "Request"}]});
+  const k16 = await A.ev(`document.querySelector("[data-a=tick][aria-pressed=false]").dataset.k`);
+  await A.click(`[data-a=tick][data-k="${k16}"]`);
+  check("P16 the message says which day's changes were undone", await wait(A, `document.querySelector(".toast")?.textContent.includes("The server refused changes to Fri 11, so they were undone.")`), true);
+  check("P16 the tick is gone again, reloaded from the server", await wait(A, `${tk(k16)}?.getAttribute("aria-pressed")==="false"`), true);
+  await A.S("Fetch.disable");
+  check("P16 nothing left in the queue", await A.ev(`localStorage.getItem("pd:alex:q")`), null);
 }

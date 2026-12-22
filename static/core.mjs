@@ -75,7 +75,7 @@ const msOf=iso=>Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10));
 export const addDays=(iso,n)=>new Date(msOf(iso)+n*864e5).toISOString().slice(0,10);
 export const weekday=iso=>(new Date(msOf(iso)).getUTCDay()+6)%7;
 export const isDate=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&addDays(v,0)===v;
-const lbl=iso=>DAYN[weekday(iso)]+" "+(+iso.slice(8));
+export const lbl=iso=>DAYN[weekday(iso)]+" "+(+iso.slice(8));
 const clock=t=>{const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())};
 const mins=v=>{const m=/^(\d{1,2}):(\d{2})/.exec(v||"");return m?+m[1]*60+ +m[2]:null};
 export const dayLbl=(s,i)=>lbl(addDays(s.date,i));
