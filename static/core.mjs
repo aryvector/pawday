@@ -356,8 +356,11 @@ export function act(st,a){
   if(!u)ui.lerr="That link can't be saved. Only web links (http:// or https://) work here.";else if((dr.links||[]).length>=5)ui.lerr="Up to 5 links on a task.";else{dr.links=[...(dr.links||[]),u];ui.lerr=""}break}
  case "eflag":if(!dr||a.v!=="streak")return st;dr.streak=dr.streak?0:1;break;
  case "eshare":{if(a.v==="1"&&(me.rows||{})[k]&&Object.keys(sh.rows||{}).length>=ROWS_SHARED){say(`${ROWS_SHARED} shared rows at most`);break}
-  if(a.v==="1"&&(me.rows||{})[k]){map(sh,"rows")[k]=me.rows[k];delete me.rows[k]}else if(a.v==="0"&&(sh.rows||{})[k]){map(me,"rows")[k]=sh.rows[k];delete sh.rows[k]}else return st;
-  me.order=plan.map(q=>q.k);break}
+  // a shared row gets a fresh key: the other person may have a row of their own under this one (starter keys such as walk)
+  let nk=k;if(a.v==="1"&&(me.rows||{})[k]){nk=newKey();map(sh,"rows")[nk]=me.rows[k];delete me.rows[k];
+   for(const d of Object.values(me.days||{}))for(const f of ["ticks","cnt","lst","skip","moved"])if(d[f]&&Object.hasOwn(d[f],k)){d[f][nk]=d[f][k];delete d[f][k]}}
+  else if(a.v==="0"&&(sh.rows||{})[k]){map(me,"rows")[k]=sh.rows[k];delete sh.rows[k]}else return st;
+  me.order=plan.map(q=>q.k===k?nk:q.k);if(ui.editing===k)ui.editing=nk;break}
  case "ef":{const max=Object.hasOwn(FIELDS,a.f)&&FIELDS[a.f],v=str(a.v,max||0);if(!dr||!max||a.f==="l"&&!v.trim())return st;dr[a.f]=v;break}
  case "newrow":{if(Object.keys(me.rows||{}).length>=ROWS_ME){say(`${ROWS_ME} rows at most`);break}const key=newKey();map(me,"rows")[key]={l:"new row",t:"",kind:"tick",s:"",days:ALL.slice(),streak:0,goal:0,note:"",links:[],...(okKey(a.st)?{st:a.st}:{})};
   me.order=[...plan.map(q=>q.k),key];ui.editing=key;break}
