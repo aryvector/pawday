@@ -1,7 +1,8 @@
 // Browser tests: headless Edge driven over the DevTools protocol (CDP). Each page gets its own browser context
 // (cookies and storage), so two contexts act as two devices.
 // usage: node tests/browser.mjs <empty profile dir> <url> <suite>
-//   url: the fixture's URL (python tests/serve_fixture.py [--test-view] prints it). Suites: shell (needs --test-view).
+//   url: the fixture's URL (python tests/serve_fixture.py [--test-view] prints it). Suites: shell (needs --test-view),
+//   sheet and diary (tests/suite-<style>.mjs, without --test-view).
 // Add a suite: write `async function name(T)` using the helpers on T, add it to SUITES. Ends with "all passed" or
 // "N failed"; JS errors, console errors, dialogs and CSP violations on any page count as a failure.
 import {spawn, execFileSync} from "node:child_process";
@@ -338,6 +339,9 @@ async function shell() {
 }
 
 const SUITES = {shell};
+// the view suites live in tests/suite-<style>.mjs: export default async function (T), T holds the helpers below
+const T = {check, newPage, fixture, sleep, J, send, errors, PROFILE, URL0};
+for (const n of ["sheet", "diary"]) SUITES[n] = async () => (await import(`./suite-${n}.mjs`)).default(T);
 
 /* ---------------- run ---------------- */
 const edge = await launch();
