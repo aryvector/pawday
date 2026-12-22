@@ -223,10 +223,12 @@ export default async function sheet(T) {
   await A.click("[data-a=etype][data-k=bed][data-v=opt]");
   check("S10 optional hides tracking", [await pressed("[data-a=etype][data-k=bed][data-v=opt]"), await has("[data-a=egoal][data-k=bed]")], ["true", false]);
   await A.click("[data-a=etype][data-k=bed][data-v=tick]");
-  await A.click("[data-a=eshare][data-k=bed][data-v='1']");
-  check("S10 share a row with the other person", [await has('.erow[data-k=bed] .ch.sh'), await A.text("[data-a=eshare][data-k=bed][data-v='1']")], [true, "shared with Sam"]);
-  await A.click("[data-a=eshare][data-k=bed][data-v='0']");
-  check("S10 and back to just me", await has('.erow[data-k=bed] .ch.sh'), false);
+  await A.click("[data-a=edit][data-k=water]");
+  await A.click("[data-a=eshare][data-k=water][data-v='1']");
+  const wk = await A.ev(`document.querySelector(".erow.open").dataset.k`);
+  check("S10 share a row with the other person: a key of its own, the editor stays open", [wk !== "water", await has(`.erow[data-k="${wk}"] .ch.sh`), await A.text(`[data-a=eshare][data-k="${wk}"][data-v='1']`)], [true, true, "shared with Sam"]);
+  await A.click(`[data-a=eshare][data-k="${wk}"][data-v='0']`);
+  check("S10 and back to just me", await has(`.erow[data-k="${wk}"] .ch.sh`), false);
   await A.click("[data-a=edit][data-k=read]");
   await A.click("[data-a=edays][data-k=read][data-v=wd]");
   check("S10 quick pick weekdays", [await count(".days2 [aria-pressed=true]"), (await A.text(".erow[data-k=read] .chs")).includes("Mon–Fri")], [5, true]);

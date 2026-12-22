@@ -423,11 +423,11 @@ test("C36 streak flag allowlist; sharing moves a row between documents and keeps
  let st=run(mk(),{a:"eflag",k:"read",v:"streak"});assert.equal(st.me.rows.read.streak,1);
  assert.equal(run(st,{a:"eflag",k:"read",v:"__proto__"}),st);assert.equal(run(st,{a:"eflag",k:"read",v:"goal"}),st);
  st=run(st,{a:"tick",k:"wake"},{a:"eshare",k:"wake",v:"1"});
- assert.equal(st.me.rows.wake,undefined);assert.equal(st.shared.rows.wake.l,"Wake up");assert.equal(st.me.order[0],"wake");
- const s=V(st);assert.equal(R(s,"wake").shared,1);assert.equal(s.ticks.wake,1,"today's tick stays visible");
- st=run(st,{a:"tick",k:"wake"});assert.ok(!V(st).ticks.wake,"untick clears it from both documents");
- st=run(st,{a:"eshare",k:"wake",v:"0"});assert.equal(st.shared.rows.wake,undefined);assert.equal(st.me.rows.wake.l,"Wake up");
- assert.equal(run(st,{a:"eshare",k:"wake",v:"0"}),st);
+ const w=st.me.order[0];assert.equal(st.me.rows.wake,undefined);assert.equal(st.shared.rows[w].l,"Wake up");assert.notEqual(w,"wake");
+ const s=V(st);assert.equal(R(s,w).shared,1);assert.equal(s.ticks[w],1,"today's tick stays visible");
+ st=run(st,{a:"tick",k:w});assert.ok(!V(st).ticks[w],"untick clears it from both documents");
+ st=run(st,{a:"eshare",k:w,v:"0"});assert.equal(st.shared.rows[w],undefined);assert.equal(st.me.rows[w].l,"Wake up");
+ assert.equal(run(st,{a:"eshare",k:w,v:"0"}),st);
  const full=mk();for(let i=0;i<47;i++)full.shared.rows["s"+i]=row("S");
  const f=run(full,{a:"eshare",k:"bed",v:"1"});assert.equal(f.me.rows.bed,undefined,"49 before, 50 after");
  const f2=run(f,{a:"eshare",k:"wake",v:"1"});assert.ok(f2.me.rows.wake);assert.equal(f2.ui.toast.m,"50 shared rows at most");
@@ -654,4 +654,30 @@ test("C52 small helpers: new keys, features, unsafe key names",()=>{
  assert.ok(C.hasLog({features:["log"]})&&C.hasLog({features:{log:1}}));assert.ok(!C.hasLog({features:[]})&&!C.hasLog({}));
  for(const k of ["__proto__","constructor","prototype","A","a b",""," ","x".repeat(25),null,5])assert.ok(!C.okKey(k),String(k));
  assert.ok(C.okKey("a-b_9"));
+});
+
+test("C53 sharing gives the row a key of its own, so the other person's row of the same key does not hide it; history moves along",()=>{
+ const y=addDays(T0,-1);let st=run(mk({date:y}),{a:"tick",k:"walk"});st=run({...st,date:T0},{a:"tick",k:"walk"},{a:"edit",k:"walk"},{a:"eshare",k:"walk",v:"1"});
+ const nk=Object.keys(st.shared.rows).find(k=>st.shared.rows[k].l==="Morning walk");
+ assert.ok(nk&&nk!=="walk"&&C.okKey(nk),"a fresh key");assert.equal(st.me.rows.walk,undefined);assert.equal(st.shared.rows.walk,undefined);
+ assert.equal(st.me.order[1],nk);assert.equal(st.ui.editing,nk,"the editor stays open");
+ assert.equal(V(st).ticks[nk],1,"today's tick moved along");assert.equal(V({...st,date:y}).ticks[nk],1,"and yesterday's");
+ assert.ok(!Object.values(st.me.days).some(d=>d.ticks&&"walk" in d.ticks),"nothing left under the old key");
+ // Sam has a personal row under the old key: both show on Sam's day
+ const sam={...mk({profile:B}),shared:st.shared},sv=V(sam);
+ assert.equal(R(sv,"walk").shared,undefined);assert.equal(R(sv,nk).shared,1);assert.equal(R(sv,nk).l,"Morning walk");
+ const t=run(sam,{a:"tick",k:nk});assert.equal(t.shared.days[T0].ticks[nk],"sam");assert.equal(t.me.days[T0]?.ticks?.walk,undefined);
+ // personal again: the key stays
+ st=run(st,{a:"eshare",k:nk,v:"0"});assert.equal(st.me.rows[nk].l,"Morning walk");assert.equal(st.shared.rows[nk],undefined);assert.equal(V(st).ticks[nk],1);
+});
+
+test("C54 two devices tick different items of an untouched list at once: both merge patches keep both items",()=>{
+ for(const sh of [0,1]){const st0=mk();if(sh){st0.shared.rows.shop=st0.me.rows.shop;delete st0.me.rows.shop}
+  const doc=sh?"shared":"me",a=run(st0,{a:"item",k:"shop",i:"t0"}),b=run(st0,{a:"item",k:"shop",i:"t2"});
+  const pa=diff(st0[doc],a[doc]),pb=diff(st0[doc],b[doc]);
+  for(const both of [applyPatch(applyPatch(st0[doc],pa),pb),applyPatch(applyPatch(st0[doc],pb),pa)]){
+   const on=V({...st0,[doc]:both}).lst.shop.map(x=>x.on);assert.deepEqual(on,[1,0,1],doc)}}
+ // untick stores no `on:0`, so it cannot undo another device's item either
+ const st=run(mk(),{a:"tick",k:"shop"},{a:"tick",k:"shop"});assert.ok(Object.values(st.me.days[T0].lst.shop).every(i=>!("on" in i)));
+ assert.ok(!("on" in Object.values(run(mk(),{a:"iadd",k:"shop",l:"tea"}).me.days[T0].lst.shop).pop()));
 });
