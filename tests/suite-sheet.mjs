@@ -21,21 +21,21 @@ export default async function sheet(T) {
   const undo = () => A.click(".toast [data-a=undo]");
   const input = (sel, v) => A.ev(`(()=>{const i=document.querySelector(${J(sel)});i.value=${J(v)};i.dispatchEvent(new Event("input",{bubbles:true}));return 1})()`);
   const submit = (sel, fields) => A.submit(sel, fields);
-  const synced = () => A.until(`!localStorage.getItem("pd:alex:q")`, 10000);
-  const serverMe = () => A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>j.me)`);
+  const synced = () => A.until(`!localStorage.getItem("pd:leon:q")`, 10000);
+  const serverMe = () => A.ev(`fetch("api/u/leon/state").then(r=>r.json()).then(j=>j.me)`);
 
   await A.clock(DAY + "T13:00:00");
   await size(A, 390);
 
   // S1 pair and open the day
-  await A.goto(FX.link("alex"));
+  await A.goto(FX.link("leon"));
   await A.until(`document.querySelector("#pair #claim")`);
-  check("S1 the pairing screen names the person", await A.text("#pair h3"), "Pair this device as Alex?");
+  check("S1 the pairing screen names the person", await A.text("#pair h3"), "Pair this device as Leon?");
   check("S1 the kind of device is offered", await A.ev(`[...document.querySelectorAll("#pair select[name=kind] option")].map(o=>o.value)`), ["phone", "tablet", "laptop", "desktop"]);
   await A.click("#claim");
   await A.until(`document.querySelector(".app .pct")`);
   check("S1 the day opens on the sheet, dark by default", [await A.ev(`document.documentElement.dataset.style`), await A.ev(`document.documentElement.dataset.theme`), await has(".app.S .dsheet")], ["sheet", "dark", true]);
-  check("S1 greeting, date and progress", [await A.text(".hi"), await A.text(".hello .date"), await pct()], ["Good afternoon, Alex", "Thursday 10 December · today", "0%"]);
+  check("S1 greeting, date and progress", [await A.text(".hi"), await A.text(".hello .date"), await pct()], ["Good afternoon, Leon", "Thursday 10 December · today", "0%"]);
   check("S1 the plan, own rows and the shared dogs row", await names(".items .l"), "Wake up|Walk the dogs|Water|Groceries|Read|Bed|Dogs out");
   check("S1 the shared row is tagged with the other person", (await rowText("Dogs out")).includes("shared with Jill"), true);
   check("S1 wake and bed times as pills", await names(".pills .pill"), "wake 7:00|bed by 22:30");
@@ -139,11 +139,11 @@ export default async function sheet(T) {
   const pawPlus = () => A.ev(`(()=>{const b=document.querySelectorAll("[data-a=paw][data-k=dogs]")[1];if(b.disabled)return 0;b.click();return 1})()`);
   for (let i = 0; i < 4; i++) await pawPlus();
   check("S6 four outings tick the dogs row", [await pawCv(), await roOn("dogs"), await pct(), await A.ev(`document.querySelectorAll("[data-a=paw][data-k=dogs]")[1].disabled`)],
-    ["4 of 4 outings · Alex", true, "60%", true]);
+    ["4 of 4 outings · Leon", true, "60%", true]);
   await A.click("[data-a=paw][data-k=dogs]");
-  check("S6 one back", [await pawCv(), await roOn("dogs"), await pct(), await toast()], ["3 of 4 outings · Alex", false, "50%", "dog outing unticked"]);
+  check("S6 one back", [await pawCv(), await roOn("dogs"), await pct(), await toast()], ["3 of 4 outings · Leon", false, "50%", "dog outing unticked"]);
   await synced();
-  check("S6 the outings are in the shared document", await A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>{const m=j.shared.days[${J(DAY)}].paws.dogs;return Object.keys(m).sort().map(i=>m[i])})`), ["alex", "alex", "alex"]);
+  check("S6 the outings are in the shared document", await A.ev(`fetch("api/u/leon/state").then(r=>r.json()).then(j=>{const m=j.shared.days[${J(DAY)}].paws.dogs;return Object.keys(m).sort().map(i=>m[i])})`), ["leon", "leon", "leon"]);
 
   // S7 focus timer
   await A.click("[data-a=focus][data-k=bed]");
@@ -164,7 +164,7 @@ export default async function sheet(T) {
   check("S7 a timed task uses its own length", [await A.text(".over .for b"), ["20:00", "19:59"].includes(await A.text(".over .tt"))], ["Read", true]);
   await A.click("[data-a=tclose]");
   // a timed task ticks itself at the end: a timer that ends 3 s after the (fixed) clock starts again on reload
-  await A.ev(`localStorage.setItem("pd:alex:timer",${J(J({k: "read", l: "Read", phase: "focus", left: 1200, run: true, end: "END", len: 20, auto: 1}))}.replace('"END"',Date.parse("${DAY}T13:00:03")))`);
+  await A.ev(`localStorage.setItem("pd:leon:timer",${J(J({k: "read", l: "Read", phase: "focus", left: 1200, run: true, end: "END", len: 20, auto: 1}))}.replace('"END"',Date.parse("${DAY}T13:00:03")))`);
   await synced();
   await A.reload();
   await A.until(`(document.querySelector(".over h4")||{}).textContent==="20 minutes on Read. Nice work."`, 10000);
@@ -314,16 +314,16 @@ export default async function sheet(T) {
   mkdirSync(dl, {recursive: true});
   await A.downloads(dl);
   await A.click("[data-a=csv]");
-  const csv = join(dl, "alex-day-2026.csv");
+  const csv = join(dl, "leon-day-2026.csv");
   for (let i = 0; i < 50 && !existsSync(csv); i++) await sleep(100);
   const lines = existsSync(csv) ? readFileSync(csv, "utf8").trim().split("\n") : [];
-  check("S11 the CSV toast", await toast(), "downloaded alex-day-2026.csv · 2 days");
+  check("S11 the CSV toast", await toast(), "downloaded leon-day-2026.csv · 2 days");
   check("S11 the CSV: header, one line a day, no names", [lines[0]?.startsWith("date,done_pct,walk,wake,"), lines.length, lines[2]?.split(",")[0], lines.join("").includes("Read")], [true, 3, DAY, false]);
 
   // S12 backup and restore: a hostile file is shown as text, Escape closes, undo restores
   await A.click("[data-a=go][data-k=day]");
   await A.click("[data-a=backup]");
-  const bk = join(dl, `alex-day-backup-${DAY}.json`);
+  const bk = join(dl, `leon-day-backup-${DAY}.json`);
   for (let i = 0; i < 50 && !existsSync(bk); i++) await sleep(100);
   const backup = JSON.parse(readFileSync(bk, "utf8"));
   Object.assign(backup.rows.wake, {l: evil, note: "<script>alert(1)</script>", links: ["javascript:alert(1)", "https://ok.example.com/a", "data:text/html,<b>x</b>"]});
@@ -361,7 +361,7 @@ export default async function sheet(T) {
   await restore(bigf);
   await restore(hostile);
   await undo();
-  const ndays = () => A.ev(`fetch("api/u/alex/state").then(r=>r.json()).then(j=>Object.keys(j.me.days).length)`);
+  const ndays = () => A.ev(`fetch("api/u/leon/state").then(r=>r.json()).then(j=>Object.keys(j.me.days).length)`);
   for (let i = 0; i < 50 && await ndays() < 1500; i++) await sleep(100);
   check("S12 undo of a restore brings back a document over 256 KB", await ndays() >= 1500, true);
   await restore(bk);  // back to the plan as it was before S12
@@ -412,7 +412,7 @@ export default async function sheet(T) {
   await A.until(`document.querySelector(".live").textContent.startsWith("offline")`);
   check("S15 offline status", [await A.text(".live"), await A.text(".tbk .w")], ["offline · 1 change will sync", "issuesaved on this device · syncs when back online"]);
   await FX.ctl("start");
-  await A.until(`document.querySelector(".live").textContent==="live · in sync" && !localStorage.getItem("pd:alex:q")`, 15000);
+  await A.until(`document.querySelector(".live").textContent==="live · in sync" && !localStorage.getItem("pd:leon:q")`, 15000);
   check("S15 back online and synced", (await serverMe()).days[DAY].ticks.bed, 1);
 
   // S16 a new version on the server shows a reload notice
@@ -443,20 +443,20 @@ export default async function sheet(T) {
   // a gate screen is drawn in the style last used here (Jill's diary now): make that the sheet again
   await B.ev(`localStorage.setItem("pd:style",'"sheet"')`);
   await B.goto("about:blank");
-  await B.goto(FX.link("alex"));
+  await B.goto(FX.link("leon"));
   await B.until(`document.querySelector("#pair #claim")`);
-  check("S17 pairing a second person", await B.text("#pair h3"), "Pair this device as Alex?");
+  check("S17 pairing a second person", await B.text("#pair h3"), "Pair this device as Leon?");
   await B.click("#claim");
   await B.until(`document.querySelector(".app .pct")`);
-  check("S17 the day greets the morning", await B.text(".hi"), "Good morning, Alex");
+  check("S17 the day greets the morning", await B.text(".hi"), "Good morning, Leon");
   await B.click("[data-a=switch]");
   await B.until(`document.querySelector("#pick")`);
   check("S17 the picker lists both people", await B.ev(`[...document.querySelectorAll("#pick [data-a=who]")].map(b=>[b.dataset.k,b.querySelector("span:not(.bal)").textContent,b.style.getPropertyValue("--c")])`),
-    [["alex", "Alex", "#c6ff00"], ["jill", "Jill", "#ff8fb1"]]);
-  check("S17 the picker sentence", await B.text("#pick .ft2"), "This device is paired for Alex and Jill. Nobody else can sign in.");
+    [["leon", "Leon", "#c6ff00"], ["jill", "Jill", "#ff8fb1"]]);
+  check("S17 the picker sentence", await B.text("#pick .ft2"), "This device is paired for Leon and Jill. Nobody else can sign in.");
   const C = await newPage("C");
   await size(C, 390);
-  await C.goto(FX.link("alex"));
+  await C.goto(FX.link("leon"));
   await C.until(`document.querySelector("#pair [data-a=notme]")`);
   await C.click("#pair [data-a=notme]");
   await C.until(`document.querySelector("#unpaired")`);
@@ -511,7 +511,7 @@ export default async function sheet(T) {
     };
     const D = await newPage("shots");
     await D.clock(DAY + "T13:00:00");
-    await D.goto(FX.link("alex"));
+    await D.goto(FX.link("leon"));
     await size(D, 390);
     await D.until(`document.querySelector("#pair #claim")`);
     await shot(D, "pair-390-dark");
@@ -521,7 +521,7 @@ export default async function sheet(T) {
       await size(D, w);
       await D.goto("about:blank"); await D.goto(URL0);
       await D.until(`document.querySelector(".app .pct")`);
-      if (await D.ev(`document.documentElement.dataset.theme`) !== th) { await D.click(`[data-a=theme][data-v=${th}]`); await D.until(`!localStorage.getItem("pd:alex:q")`); }
+      if (await D.ev(`document.documentElement.dataset.theme`) !== th) { await D.click(`[data-a=theme][data-v=${th}]`); await D.until(`!localStorage.getItem("pd:leon:q")`); }
       for (const [n, go] of [["day", "day"], ["year", "year"], ["edit", "edit"], ["devices", "devices"]]) {
         await size(D, w);
         await D.click(`[data-a=go][data-k=${go}]`);
