@@ -51,6 +51,7 @@
 //   submit  form[data-a], or form[data-f] (add -> addrow, log -> lsave, other names as they are): {a, k, i, ...named fields}
 //   keydown ArrowUp/ArrowDown on [data-a="grab"]: up/down. Pointer drag on a grab handle reorders li[data-k] rows.
 //   Escape closes the top overlay (restore, device remove, menu, log form, goal, notes, add form, editor, stopped timer).
+//   [data-keep="name"] on an element that scrolls sideways: a repaint keeps its position.
 // App actions (the rest go to core act): who k=<user>, notme, switch, day v=<YYYY-MM-DD>, reload, csv, backup,
 //   rmok k=<device id>, qr, qrx, qrcopy, rstok; forms pair (fields dn, kind) and paste (field link).
 import {act, viewOf, diff, applyPatch, queuePatch, UI0, isoOf, addDays, isDate, prog, sanitiseBackup, backupOf, csvOf, lbl, MON} from "./core.mjs";
@@ -296,16 +297,25 @@ function focusKey() {
   return {sel, a, b};
 }
 
+let paints = 0;
 function paint() {
   if (!V) return;
   const s = viewState(), f = focusKey(), narrow = root.clientWidth < NARROW;
   if (acted && prevS && st && prevS.date === s.date && prevS.view === s.view && s.view === "day" && prog(s) > prog(prevS)) s.bump = 1;
   acted = 0;
+  // an iPhone may lay the page out while it is being replaced; a shorter page then drops the scroll position. Hold the
+  // height until the new page has been drawn, and put the position back
+  const same = prevS && s.view === prevS.view && s.date === prevS.date, y = scrollY, back = () => { if (same && scrollY < y - 1) scrollTo(0, y); };
+  const side = [...root.querySelectorAll("[data-keep]")].map(e => [e.dataset.keep, e.scrollLeft]);
+  root.style.minHeight = root.offsetHeight + "px";
   root.innerHTML = V.render(s, narrow);
+  for (const [k, x] of side) { const e = x && root.querySelector(`[data-keep="${CSS.escape(k)}"]`); if (e) e.scrollLeft = x; }
+  const turn = ++paints;
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (turn !== paints) return; root.style.minHeight = ""; back(); }));
   wasNarrow = narrow;
   document.documentElement.dataset.theme = s.theme;
   if (st) lsSet("pd:theme", s.theme);
-  if (prevS && (s.view !== prevS.view || s.date !== prevS.date)) scrollTo(0, 0);
+  if (prevS && !same) scrollTo(0, 0); else back();
   const el = f && root.querySelector(f.sel);
   if (el) { el.focus({preventScroll: true}); try { if (f.a != null) el.setSelectionRange(f.a, f.b); } catch { /* not a text field */ } }
   if (V.afterPaint) V.afterPaint(root, s, prevS);

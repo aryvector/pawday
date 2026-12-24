@@ -519,6 +519,15 @@ export default async function diary(T) {
   await reload();
   check("S3 without own stickers the drawn ones are back", [await count(".pst"), await count("[data-a=tick] svg.st") > 0], [0, true]);
 
+  /* ---------------- a tick never moves the page (iPhone home-screen app) ---------------- */
+  // iOS can lay the page out while a repaint has it empty, which drops the scroll position: force that here
+  await A.ev(`(()=>{const r=document.getElementById("app"),d=Object.getOwnPropertyDescriptor(Element.prototype,"innerHTML");Object.defineProperty(r,"innerHTML",{configurable:true,get(){return d.get.call(r)},set(v){d.set.call(r,"");void document.documentElement.scrollHeight;scrollBy(0,0);d.set.call(r,v)}})})()`);
+  const keeps = async () => A.ev(`(async()=>{const b=[...document.querySelectorAll("[data-a=tick]")].pop();b.scrollIntoView({block:"center"});const y=Math.round(scrollY);b.click();await new Promise(r=>setTimeout(r,300));const n=Math.round(scrollY);return [y>100,Math.abs(n-y)<=1]})()`);
+  await go("day");
+  check("Q1 ticking keeps the scroll position", await keeps(), [true, true]);
+  check("Q2 unticking too", await keeps(), [true, true]);
+  await A.ev(`(()=>{delete document.getElementById("app").innerHTML})()`);
+
   /* ---------------- period tracker (feature "cycle") ---------------- */
   const back = n => new Date(Date.parse(DAY) - n * 864e5).toISOString().slice(0, 10), saved = () => A.ev(`fetch("api/u/${U}/state").then(r=>r.json()).then(x=>JSON.stringify(Object.entries((x.me.cycle||{}).p||{}).sort()))`);
   const savedAs = async want => { for (let i = 0; i < 40 && await saved() !== want; i++) await sleep(150); return saved(); };
