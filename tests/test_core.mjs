@@ -840,37 +840,49 @@ test("C71 cycle data: in the backup, checked on restore, never in the CSV",()=>{
 /* ---------------- sticker game ---------------- */
 const IDS=Array.from({length:50},(_,i)=>"abcdef"+String(i).padStart(2,"0")),SP={...B,features:["log","cycle","stickers"],stickerIds:IDS};
 const SR={a:row("Wake up"),b:row("Tea"),c:row("Read",{kind:"timed",min:5}),d:row("Bed")};
-// n good days in a row that end `gap` days before today
-const sk=(n,gap=0,more={})=>{const days={...more};for(let i=0;i<n;i++)days[addDays(T0,-i-gap)]={ticks:{a:1,b:1}};return mk({profile:SP,shared:{v:1,rev:1,rows:{},days:{}},me:{v:1,rev:1,rows:structuredClone(SR),order:Object.keys(SR),prefs:{},days}})};
-const stats=st=>C.statsOf(st.me,st.shared,st.profile,T0),open=(st,id)=>L.isOpen(L.catalog(SP).by.get(id),stats(st),(st.me.album||{}).got);
-test("C72 the catalogue: 50 pictures with 5 looks each and 98 originals, 14 pictures on a streak, all ids unique, every original has its file",()=>{
- const {list}=L.catalog(SP);assert.equal(new Set(list.map(x=>x.id)).size,348);const base=list.filter(x=>x.looks);assert.equal(base.length,50);assert.ok(base.every(x=>x.looks.length===5&&!x.looks.slice(1).some(L.isStreak)));
- assert.deepEqual([base.filter(x=>!x.rule[1]).length,base.filter(L.isStreak).length],[22,14]);
- const own=list.filter(x=>x.src);assert.equal(own.length,98);for(const x of own)assert.ok(existsSync(new URL("../"+x.src,import.meta.url)),x.src);
+// n good days in a row that end `gap` days before today; the game began 60 days ago
+const sk=(n,gap=0,album={})=>{const days={};for(let i=0;i<n;i++)days[addDays(T0,-i-gap)]={ticks:{a:1,b:1}};return mk({profile:SP,shared:{v:1,rev:1,rows:{},days:{}},me:{v:1,rev:1,rows:structuredClone(SR),order:Object.keys(SR),prefs:{},days,album:{start:addDays(T0,-60),...album}}})};
+const stats=st=>C.statsOf(st.me,st.shared,st.profile,T0),open=(st,id)=>L.isOpen(L.catalog(SP).by.get(id),stats(st),st.me.album),purse=st=>L.wallet(SP,stats(st),st.me.album);
+test("C72 the catalogue: 50 pictures (22 open, 14 for stars, 14 on a streak) with 5 looks each, 98 originals in packs, every file there",()=>{
+ const {list}=L.catalog(SP),base=list.filter(x=>x.looks),n=m=>base.filter(x=>x.rule[0]===m).length;assert.equal(new Set(list.map(x=>x.id)).size,348);
+ assert.deepEqual([base.length,n("open"),n("star"),n("streak")],[50,22,14,14]);assert.deepEqual(base.filter(L.isStreak).map(x=>x.rule[1]),[3,5,7,9,11,13,15,17,19,21,23,25,28,30]);
+ const own=list.filter(x=>x.src);assert.equal(own.length,98);for(const x of own)assert.ok(x.rule[0]==="pack"&&existsSync(new URL("../"+x.src,import.meta.url)),x.src);
  assert.equal(L.catalog(B).list.length,98);for(const x of list)assert.ok(L.ruleTxt(x)&&!/undefined|NaN/.test(L.ruleTxt(x)),x.id)});
 test("C73 streak: half a day counts, an open today does not break it, a missed day does, a day with nothing due is skipped",()=>{
  assert.equal(stats(sk(5)).streak,5);assert.equal(stats(sk(5,1)).streak,5);assert.equal(stats(sk(5,2)).streak,0);
  const one=sk(3);one.me.days[addDays(T0,-1)]={ticks:{a:1}};assert.equal(stats(one).streak,1);
  one.me={...one.me,cycle:{p:{[addDays(T0,-2)]:{}}}};assert.equal(stats(one).streak,3,"one tick is enough on a period day");
  const wk=sk(0);for(const r of Object.values(wk.me.rows))r.days=[0,1,2,3,4];for(const d of ["2026-12-03","2026-12-04","2026-12-07","2026-12-08","2026-12-09"])wk.me.days[d]={ticks:{a:1,b:1}};assert.equal(stats(wk).streak,5)});
-test("C74 a broken streak locks its stickers again, earned ones stay",()=>{
- let st=sk(5,1);assert.ok(open(st,"mochi-rainy"));assert.ok(open(st,"p-abcdef23"));st=run(st,{a:"tick",k:"a"},{a:"tick",k:"b"});
- const got=st.me.album.got;assert.ok(got["p-abcdef02-holo"]);assert.ok(!Object.keys(got).some(i=>L.isStreak(L.catalog(SP).by.get(i))));
- const late={...st,me:{...st.me,days:{}}};assert.ok(!open(late,"mochi-rainy"));assert.ok(!open(late,"p-abcdef23"));assert.ok(open(late,"p-abcdef00-glitter"),"a look stays");assert.ok(open(late,"p-abcdef02-holo"));assert.ok(open(late,"mochi-happy"))});
-test("C75 only an open sticker goes on a row or a page; a page holds 40; places stay on the page",()=>{
- let st=run(sk(1),{a:"stset",k:"a",v:"mochi-fancy"},{a:"pgadd",v:"mochi-fancy"});assert.equal(st.me.rows.a.st,undefined);assert.equal(st.me.album,undefined);
- st=run(st,{a:"stset",k:"a",v:"mochi-happy"});assert.equal(st.me.rows.a.st,"mochi-happy");st=run(st,{a:"stset",k:"a",v:""});assert.ok(!("st" in st.me.rows.a));
- for(let i=0;i<41;i++)st=run(st,{a:"pgadd",v:"pip-happy"});const pg=()=>st.me.album.pages[T0.slice(0,7)];assert.equal(Object.keys(pg()).length,40);
+test("C74 rest days: one per 7 streak days, 2 at most, a missed day uses one; without one the streak pictures lock",()=>{
+ assert.deepEqual([6,7,14,30].map(n=>stats(sk(n)).rest),[0,1,2,2]);
+ let q=stats(sk(7,2));assert.deepEqual([q.streak,q.rest,q.rested],[7,0,addDays(T0,-1)]);assert.equal(stats(sk(7,3)).streak,0,"two missed days, one rest day");assert.equal(stats(sk(14,3)).streak,14);
+ assert.ok(open(sk(5),"p-abcdef25"));assert.ok(!open(sk(5),"p-abcdef27"));assert.ok(!open(sk(5,2),"p-abcdef25"));assert.ok(open(sk(0),"p-abcdef00"))});
+test("C75 stars: 1 for a good day, 2 for a full one, 10 open a picture of choice, undo gives them back",()=>{
+ assert.equal(stats(sk(5)).stars,5);const full=sk(5);full.me.days[T0].ticks={a:1,b:1,c:1,d:1};assert.equal(stats(full).stars,6);
+ assert.equal(run(sk(9),{a:"stbuy",v:"p-abcdef40"}).me.album.got,undefined,"too few stars");assert.ok(!open(run(sk(20),{a:"stbuy",v:"p-abcdef25"}),"p-abcdef49"),"streak pictures are not for sale");
+ let st=run(sk(12),{a:"stbuy",v:"p-abcdef40"});assert.ok(open(st,"p-abcdef40"));assert.equal(purse(st).stars,2);assert.ok(!open(run(st,{a:"stbuy",v:"p-abcdef22"}),"p-abcdef22"));
+ st=run(st,{a:"undo"});assert.ok(!open(st,"p-abcdef40"));assert.equal(purse(st).stars,12)});
+test("C76 packs: the first is a gift, then one per week with 5 good days; 2 stickers, never the same twice",()=>{
+ assert.equal(purse(sk(0)).packs,1);assert.equal(purse(sk(4,3)).packs,1);const w=sk(0);for(let i=0;i<5;i++)w.me.days[addDays("2026-11-30",i)]={ticks:{a:1,b:1}};assert.equal(purse(w).packs,2);
+ let st=run(w,{a:"stpack"});assert.equal(st.ui.stpk.length,2);assert.equal(purse(st).packs,1);assert.ok(st.ui.stpk.every(i=>open(st,i)));
+ st=run(st,{a:"stpack",v:"x"},{a:"stpack"},{a:"stpack",v:"x"});assert.equal(Object.keys(st.me.album.got).length,4);assert.equal(run(st,{a:"stpack"}),st,"no pack left")});
+test("C77 wear: a tick counts for the picture on the row, unticking takes it back, enough ticks give the look for good",()=>{
+ const G="p-abcdef00-glitter";let st=run(sk(0,0,{wear:{"p-abcdef00":5}}),{a:"tick",k:"a"});assert.equal(st.me.album.wear["p-abcdef00"],6);
+ st=run(st,{a:"tick",k:"a"});assert.equal(st.me.album.wear["p-abcdef00"],5);st=run(st,{a:"stset",k:"b",v:"p-abcdef00"},{a:"tick",k:"a"},{a:"tick",k:"b"});
+ assert.equal(st.me.album.wear["p-abcdef00"],7);assert.ok(open(st,G));assert.ok(/new: my picture 1, glitter/.test(st.ui.toast.m),st.ui.toast.m);assert.ok(open(run(st,{a:"tick",k:"b"}),G),"it stays");
+ const look=q=>L.lookOf(L.catalog(SP).by.get("p-abcdef00"),stats(q),q.me.album).id;assert.equal(look(run(st,{a:"stlook",v:"p-abcdef00-heart"})),"p-abcdef00","not earned");
+ st=run(st,{a:"stlook",v:G});assert.equal(look(st),G);assert.equal(look(run(st,{a:"stlook",v:"p-abcdef00"})),"p-abcdef00");
+ const lock=sk(0,0,{got:{"p-abcdef25-gold":"2026-01-01"}});assert.ok(!open(lock,"p-abcdef25-gold"),"a look needs its picture open")});
+test("C78 the game counts from its first day: older days open nothing",()=>{
+ let st=sk(40,1);delete st.me.album;assert.deepEqual([stats(st).streak,stats(st).stars],[0,0]);st=run(st,{a:"tick",k:"a"},{a:"tick",k:"b"});
+ assert.equal(st.me.album.start,T0);assert.deepEqual([stats(st).streak,stats(st).stars],[1,1]);assert.ok(/\+1 star/.test(st.ui.toast.m))});
+test("C79 only an open sticker goes on a row or a page; a page holds 40; places stay inside the page",()=>{
+ let st=run(sk(1),{a:"stset",k:"a",v:"mochi-fancy"},{a:"pgadd",v:"mochi-fancy"});assert.equal(st.me.rows.a.st,undefined);assert.equal(st.me.album.pages,undefined);
+ st=run(st,{a:"stset",k:"a",v:"p-abcdef03"});assert.equal(st.me.rows.a.st,"p-abcdef03");st=run(st,{a:"stset",k:"a",v:""});assert.ok(!("st" in st.me.rows.a));
+ for(let i=0;i<41;i++)st=run(st,{a:"pgadd",v:"p-abcdef01"});const pg=()=>st.me.album.pages[T0.slice(0,7)];assert.equal(Object.keys(pg()).length,40);
  const i=Object.keys(pg())[0];st=run(st,{a:"pgmove",i,x:-50,y:2000});assert.deepEqual([pg()[i].x,pg()[i].y],[0,1000]);
- const same=mk({profile:B});assert.equal(run(same,{a:"pgadd",v:"pip-happy"}),same)});
-test("C76 the album is in the backup and checked on restore",()=>{
- const st=run(sk(3),{a:"pgadd",v:"pip-happy"}),o=JSON.parse(JSON.stringify(C.backupOf(st.me,"now")));assert.deepEqual(C.sanitiseBackup(o,SP).doc.album.pages,st.me.album.pages);
- o.album={got:{a:"x",b:"2026-01-01"},use:{q:"gold",w:"toString"},pages:{bad:{},"2026-01":{q:{s:"tofu-happy",x:9e9,html:"<b>"},w:5}}};
- assert.deepEqual(C.sanitiseBackup(o,SP).doc.album,{got:{b:"2026-01-01"},use:{q:"gold"},pages:{"2026-01":{q:{s:"tofu-happy",x:1000,y:500,r:0,z:100,o:0}}}})});
-test("C77 looks: only an earned one can be chosen, it needs its picture open, plain puts it back",()=>{
- const look=st=>L.lookOf(L.catalog(SP).by.get("p-abcdef00"),stats(st),st.me.album).id;
- let st=run(sk(5),{a:"stlook",v:"p-abcdef00-heart"});assert.equal(st.me.album,undefined);assert.equal(look(st),"p-abcdef00");
- st=run(st,{a:"stlook",v:"p-abcdef00-glitter"});assert.equal(look(st),"p-abcdef00-glitter");
- st=run(st,{a:"pgadd",v:"p-abcdef00"},{a:"pgset",v:"look"});assert.equal(Object.values(st.me.album.pages[T0.slice(0,7)])[0].s,"p-abcdef00-glitter");
- st=run(st,{a:"stlook",v:"p-abcdef00"});assert.equal(look(st),"p-abcdef00");
- const lock=sk(0);lock.me.album={got:{"p-abcdef23-gold":"2026-01-01"},use:{"p-abcdef23":"gold"}};assert.ok(!open(lock,"p-abcdef23-gold"))});
+ const same=mk({profile:B});assert.equal(run(same,{a:"pgadd",v:"p-abcdef01"}),same)});
+test("C80 the album is in the backup and checked on restore",()=>{
+ const st=run(sk(3),{a:"pgadd",v:"p-abcdef01"},{a:"tick",k:"c"}),o=JSON.parse(JSON.stringify(C.backupOf(st.me,"now"))),r=C.sanitiseBackup(o,SP).doc.album;assert.deepEqual([r.pages,r.start,r.wear],[st.me.album.pages,st.me.album.start,st.me.album.wear]);
+ o.album={start:"soon",wear:{a:-1,b:2.5,c:3},got:{a:"x",b:"2026-01-01"},use:{q:"gold",w:"toString"},pages:{bad:{},"2026-01":{q:{s:"tofu-happy",x:9e9,html:"<b>"},w:5}}};
+ assert.deepEqual(C.sanitiseBackup(o,SP).doc.album,{wear:{c:3},got:{b:"2026-01-01"},use:{q:"gold"},pages:{"2026-01":{q:{s:"tofu-happy",x:1000,y:500,r:0,z:100,o:0}}}})});

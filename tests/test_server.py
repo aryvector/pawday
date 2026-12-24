@@ -407,10 +407,10 @@ class Store(ServerCase):
     def test_s54_sticker_album_shape(self):
         """S54: the sticker album takes earned dates and month pages of placed stickers, nothing else."""
         item = {"s": "mochi-happy", "x": 500, "y": 200, "r": -12, "z": 120, "o": 1}
-        good = {"got": {"tofu-happy": "2026-12-01"}, "use": {"p-abcdef00": "gold"}, "pages": {"2026-12": {"a1": item}}}
+        good = {"start": "2026-12-01", "wear": {"p-abcdef00": 7}, "got": {"tofu-happy": "2026-12-01"}, "use": {"p-abcdef00": "gold"}, "pages": {"2026-12": {"a1": item}}}
         self.assertEqual(self.patch({"me": {"album": good}}, who="jill").status, 200)
         self.assertEqual(self.state("jill")["me"]["album"], good)
-        for album in ({"got": {"x": "soon"}}, {"use": {"x": "red"}}, {"pages": {"2026-13": {}}}, {"pages": {"2026-12": {"b": {**item, "x": 1001}}}},
+        for album in ({"got": {"x": "soon"}}, {"start": 5}, {"wear": {"x": -1}}, {"use": {"x": "red"}}, {"pages": {"2026-13": {}}}, {"pages": {"2026-12": {"b": {**item, "x": 1001}}}},
                       {"pages": {"2026-12": {"b": {**item, "url": "x"}}}}, {"pages": {"2026-12": {"b": {"s": "a"}}}},
                       {"pages": {"2026-12": {f"k{i}": item for i in range(41)}}}, {"more": 1}):
             self.assertEqual(self.bad({"me": {"album": album}}, who="jill").json(), {"error": "bad album"})

@@ -177,7 +177,7 @@ CYCLE = obj({"pause": is_flag, "p": lambda d: isinstance(d, dict) and len(d) <= 
     is_date(k) and obj({"e": is_date})(v) and v.get("e", k) >= k for k, v in d.items())})
 
 MONTH = re.compile(r"20\d\d-(0[1-9]|1[0-2])")
-ALBUM = obj({"got": kmap(is_date, 1500), "use": kmap(lambda v: v in ("glitter", "holo", "gold", "heart"), 200), "pages": lambda d: isinstance(d, dict) and len(d) <= 1200 and all(  # sticker game
+ALBUM = obj({"start": is_date, "wear": kmap(num(0, 99999), 200), "got": kmap(is_date, 1500), "use": kmap(lambda v: v in ("glitter", "holo", "gold", "heart"), 200), "pages": lambda d: isinstance(d, dict) and len(d) <= 1200 and all(  # sticker game
     MONTH.fullmatch(k) and kmap(obj({"s": is_key, "x": num(0, 1000), "y": num(0, 1000), "r": num(-180, 180),
                                      "z": num(40, 260), "o": num(0, 9999)}, ("s", "x", "y")), 40)(v) for k, v in d.items())})
 

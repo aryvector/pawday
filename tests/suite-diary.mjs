@@ -106,11 +106,11 @@ export default async function diary(T) {
   for (const i of itemIds.slice(0, 3)) await A.click(`[data-a=item][data-k=shop][data-i="${i}"]`);
   check("D7 3 of 4 is not done", [await pressed("[data-a=tick][data-k=shop]"), await pct()], ["false", "40%"]);
   await A.click(`[data-a=item][data-k=shop][data-i="${itemIds[3]}"]`);
-  check("D7 the last item ticks the task", [await pressed("[data-a=tick][data-k=shop]"), await pct(), await toast()], ["true", "50%", "all 4 items done · Groceries ticked · new sticker: Snow globe!"]);
+  check("D7 the last item ticks the task", [await pressed("[data-a=tick][data-k=shop]"), await pct(), await toast()], ["true", "50%", "all 4 items done · Groceries ticked · +1 star"]);
   await A.click(`[data-a=item][data-k=shop][data-i="${itemIds[3]}"]`);
   check("D7 unticking an item unticks the task", [await pressed("[data-a=tick][data-k=shop]"), await pct(), await toast()], ["false", "40%", "Groceries unticked"]);
   await A.click("[data-a=tick][data-k=shop]");
-  check("D7 ticking the task ticks every item", [await items(), await pct(), await toast()], ["1111", "50%", "ticked Groceries and all 4 items"]);
+  check("D7 ticking the task ticks every item", [await items(), await pct(), await toast()], ["1111", "50%", "ticked Groceries and all 4 items · +1 star"]);
   await A.click("[data-a=undo]");
   check("D7 undo puts the items back", [await items(), await pressed("[data-a=tick][data-k=shop]")], ["1110", "false"]);
   await A.submit("form[data-f=iadd][data-k=shop]", {l: "oat milk"});
@@ -125,7 +125,7 @@ export default async function diary(T) {
   for (let i = 0; i < 7; i++) await A.click("[data-a=cinc][data-k=water]");
   check("D8 counter 7 of 8: not yet", [await A.text(".ctr .cv"), await has(".tk.ro.on")], ["7 of 8 glasses", false]);
   await A.click("[data-a=cinc][data-k=water]");
-  check("D8 counter at its goal ticks", [await A.text(".ctr .cv"), await has(".tk.ro.on"), await pct(), await toast()], ["8 of 8 glasses", true, "50%", "8 of 8 glasses · Water ticked"]);
+  check("D8 counter at its goal ticks", [await A.text(".ctr .cv"), await has(".tk.ro.on"), await pct(), await toast()], ["8 of 8 glasses", true, "50%", "8 of 8 glasses · Water ticked · +1 star"]);
   await A.click("[data-a=cdec][data-k=water]");
   check("D8 one less unticks", [await has(".tk.ro.on"), await pct()], [false, "40%"]);
 
@@ -327,7 +327,7 @@ export default async function diary(T) {
   await input("form[data-f=log] textarea[name=n]", "New brakes and a bell.");
   await A.ev(`document.querySelector("form[data-f=log]").requestSubmit()`);
   check("L6 add", [await toast(), await lc(), (await titles())[0], await A.text(".llist .lno"), await attr(".llist .lhs", "aria-label"), await A.ev(`document.activeElement.dataset.a`)],
-    ["added Fix the bike · new sticker: Pencil!", "Books: 0 in 2026|Projects: 1 in 2026", "Fix the bike", "New brakes and a bell.", "3 of 5 hearts", "ladd"]);
+    ["added Fix the bike", "Books: 0 in 2026|Projects: 1 in 2026", "Fix the bike", "New brakes and a bell.", "3 of 5 hearts", "ladd"]);
   await A.click("[data-a=undo]");
   check("L6 undo add", await lc(), "Books: 0 in 2026|Projects: 0 in 2026");
   for (const [t, k, d] of [["Fix the bike", "project", DAY], ["Small Hours", "book", "2026-11-02"], ["Paper Boats", "book", "2026-05-11"], ["Snow Tea", "book", "2025-01-08"]]) {
@@ -526,12 +526,32 @@ export default async function diary(T) {
   await A.click(`[data-a=stlook][data-v=${pid}]`);
   await go("day");
   check("S4 plain puts it back", await count(".items .f-gold"), 0);
+  const more = Array.from({length: 22}, (_, i) => `zz-p${10 + i}.png`), past = Array.from({length: 11}, (_, i) => new Date(Date.parse(DAY) - (i + 2) * 864e5).toISOString().slice(0, 10));
+  for (const f of more) writeFileSync(join(FX.conf, "stickers", f), png(8, 8, [120, 160, 220]));
+  await FX.ctl("restart");
+  const keys = await A.ev(`fetch("api/u/${U}/state").then(r=>r.json()).then(x=>Object.entries(x.me.rows).map(([k,r])=>[k,r.kind,r.n]))`), full = {ticks: Object.fromEntries(keys.filter(x => x[1] !== "count").map(x => [x[0], 1])), cnt: Object.fromEntries(keys.filter(x => x[1] === "count").map(x => [x[0], x[2]]))};
+  const start0 = await A.ev(`fetch("api/u/${U}/state").then(r=>r.json()).then(x=>(x.me.album||{}).start||null)`);
+  check("S5 eleven good days", await patch({me: {album: {start: past[10]}, days: Object.fromEntries(past.map(d => [d, full]))}}), 200);
+  await reload();
+  await go("stickers");
+  check("S5 enough stars", await A.ev(`+document.querySelectorAll(".gt .num")[1].textContent>=10`), true);
+  await A.click("[data-a=stfilter][data-k=star]");
+  await A.click("[data-a=stfilter][data-k=all]");
+  await A.ev("scrollTo(0,0)");
+  await A.click(".gt [data-a=stfilter]");
+  await sleep(200);
+  check("S5 choose one goes to the pictures", await A.ev(`(()=>{const t=document.querySelector(".coll").getBoundingClientRect().top,left=document.documentElement.scrollHeight-innerHeight-scrollY;return scrollY>100&&t>=-2&&(t<5||left<2)?"there":[scrollY,t,left].join()})()`), "there");
+  const buy = await count("[data-a=stbuy]");
+  await A.click("[data-a=stbuy]");
+  check("S5 ten stars open the chosen picture", [buy > 0, await count(".stc li:not(.lock):not(.can)")], [true, 1]);
+  check("S5 cleaned up", await patch({me: {album: {start: start0, got: null}, days: Object.fromEntries(past.map(d => [d, null]))}}), 200);
+  await reload();
   const B = await newPage("B");
   await B.goto(URL0);
   await B.until(`document.readyState==="complete"`);
   check("S2 no cookie, no sticker", [401, 404].includes(await B.ev(`fetch("api/u/${U}/stickers/0").then(r=>r.status)`)), true);
   writeFileSync(cfgFile, cfg0);
-  for (const f of ["one", "two", "zz-new"]) rmSync(join(FX.conf, "stickers", f + ".png"));
+  for (const f of ["one.png", "two.png", "zz-new.png", ...more]) rmSync(join(FX.conf, "stickers", f));
   await FX.ctl("restart");
   await reload();
   check("S3 without own stickers the drawn ones are back", [await count(".pst"), await count("[data-a=tick] svg.st") > 0], [0, true]);
@@ -550,9 +570,18 @@ export default async function diary(T) {
   const until = async f => { for (let i = 0; i < 40 && !await f(); i++) await sleep(150); return f(); };
   await go("stickers");
   await A.click("[data-a=stfilter][data-k=friends]");
-  check("G1 the collection: 78 friends, some open, some locked", [await count(".stc li"), await count(".stc li:not(.lock)") >= 4, await count(".stc li.lock") > 50], [78, true, true]);
+  check("G1 the collection: 78 friends, all still in packs", [await count(".stc li"), await count(".stc li.lock")], [78, 78]);
+  await A.click("[data-a=sthelp]");
+  check("G1 how it works", [await count(".ghow dt") >= 4, await A.ev(`document.querySelector("[data-a=sthelp]").getAttribute("aria-expanded")`)], [true, "true"]);
+  check("G1 contrast, tap targets, names", [await A.ev(CONTRAST(".ghow *, .gt *")), await A.ev(NAMES)], [[], []]);
+  await A.click(".ghow [data-a=sthelp]");
+  await A.click("[data-a=stpack]");
+  check("G1 the gift pack holds two stickers", [await count(".gp .og"), await count("[data-a=pgadd]")], [2, 2]);
+  await A.click(".gp [data-a=stpack]");
+  check("G1 the pack is put away", [await count(".gp"), await count("[data-a=stpack]")], [0, 0]);
+  const mine = await A.ev(`document.querySelector("[data-a=pgadd]").dataset.v`);
   check("G1 the art loads", await until(() => A.ev(`(i=>i.complete&&i.naturalWidth>0)(document.querySelector(".stc img"))`)), true);
-  await A.click("[data-a=pgadd][data-v=mochi-happy]");
+  await A.click("[data-a=pgadd]");
   check("G2 a tap puts the sticker on the page, chosen", [await count(".sit.sel"), await count("[data-a=pgset]")], [1, 6]);
   await A.ev(`document.querySelector(".spage").scrollIntoView({block:"center"})`);
   const box = await A.ev(`(()=>{const p=document.querySelector(".spage").getBoundingClientRect(),s=document.querySelector(".sit").getBoundingClientRect();return [p.x,p.y,p.width,p.height,s.x+s.width/2,s.y+s.height/2]})()`);
@@ -570,9 +599,9 @@ export default async function diary(T) {
   check("G4 take off", [await count(".sit"), await until(async () => (await page()).length === 0)], [0, true]);
   const rowK = await A.ev(`document.querySelector("[data-a=strows]").dataset.k`);
   await A.click(`[data-a=strows][data-k=${rowK}]`);
-  await A.click("[data-a=stset][data-v=pip-happy]");
+  await A.click(`[data-a=stset][data-v=${mine}]`);
   await go("day");
-  check("G5 the row wears its sticker", await A.ev(`document.querySelectorAll('.tk img[src="static/st/pip-happy.svg"]').length`), 1);
+  check("G5 the row wears its sticker", await A.ev(`document.querySelectorAll('.tk img[src="static/st/${mine}.svg"]').length`), 1);
   check("G6 no sideways scroll on a small phone", (await size(320), await go("stickers"), await A.ev("document.documentElement.scrollWidth<=innerWidth")), true);
   await size(390);
 

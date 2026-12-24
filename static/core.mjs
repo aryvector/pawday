@@ -3,7 +3,7 @@
 // DOCUMENTS (server-stored, changed only by RFC 7396 merge patches; they never hold null, a patch null means "delete")
 //   me      {v, rev, rows:{k:row}, order:[k], prefs:{theme,flen,blen}, days:{date:day}, log?:{id:entry}, logGoals?:{"2026":{book,project}},
 //            cycle?:{pause?:1, p:{firstDay:{e?:lastDay}}}}   (feature "cycle"; predictions live in cycle.mjs, never stored)
-//            album?:{got:{stickerId:dateEarned}, use:{pictureId:"glitter"|"holo"|"gold"|"heart"}, pages:{"2026-12":{itemId:{s:stickerId,x,y (0-1000),r (deg),z (percent),o (layer)}}}}   (sticker game, album.mjs)
+//            album?:{start:date the game began, wear:{pictureId:ticks}, got:{stickerId:dateEarned}, use:{pictureId:"glitter"|"holo"|"gold"|"heart"}, pages:{"2026-12":{itemId:{s:stickerId,x,y (0-1000),r (deg),z (percent),o (layer)}}}}   (sticker game, album.mjs)
 //   row     {l, t, kind: tick|opt|info|list|count|timed|dogs, s, days:[0..6, Mon=0], types?:[dayType], streak 0|1, goal 0-7,
 //            items?:[text] (list), n?, unit? (count), min? (timed), note, links:[url], st? (sticker id),
 //            at?:{date:t} (a different time on those dates, e.g. a wake time that moves earlier day by day)}
@@ -32,7 +32,7 @@
 //   WAKE:[14 x minutes|null ending at date], WAVG "h:mm"|"–", wakeGoal minutes|null, walkWeek (minutes)
 //   HAB:[[k, l, csvColumn?, full?, unit?]], yearOf:[{iso,m,d,hb:{k:1|0},v:{k:n},pct,mood,energy,td}], year
 //      (hb has no key on a day the habit was not due: unscheduled, skipped or moved)
-//   hasStickers, stats (statsOf), album, stickerIds                         (only with feature "stickers")
+//   hasStickers, stats (statsOf), album, stickerIds, wallet, worn {rowKey: stickerId}                         (only with feature "stickers")
 //   hasCycle, cycle:{pause?, p}                                             (only with feature "cycle"; not in the CSV)
 //   log:[{id,t,k,d,r,n}], goals:{year:{book,project}}, lymin, lymax          (only with feature "log")
 // View helpers on `s`: rows, counted, isDone, away, LI, cnt, prog, left, dayLbl, dayIso, yearStats, csvOf, lcnt, lgoal, won, nOf.
@@ -42,7 +42,7 @@
 // so it only reverts what that action changed, not what synced in since.
 // Action fields: {a, k (row key / log id / type), v, i (item id or index), l (text), f (field), u (link), now (ms), st (sticker)}.
 
-import {catalog,isEarned,isOpen,isStreak,LOOKS} from "./album.mjs";
+import {catalog,isEarned,isOpen,isStreak,LOOKS,PACK,PRICE,WEEK,wallet,wornCount,wornOf} from "./album.mjs";
 export const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const safeUrl=v=>{let u=String(v==null?"":v).trim();if(!u||u.length>300)return null;if(!/^[a-z][a-z0-9+.-]*:/i.test(u))u="https://"+u;try{const x=new URL(u);return (x.protocol==="https:"||x.protocol==="http:")&&x.hostname.includes(".")?x.href:null}catch(e){return null}};
 export const linkLabel=u=>{const x=new URL(u),p=x.pathname.length>1?x.pathname:"";return (x.hostname.replace(/^www\./,"")+p).slice(0,48)};
@@ -200,26 +200,23 @@ export function buildView(me,shared,profile,date,now){shared=shared||{};
   s.yearOf.push({iso:d,m:+d.slice(5,7)-1,d:x.dom,hb,v,pct:dayPct(x,today),mood:x.mood,energy:x.energy,td:d===today?1:0})}
  // a habit's current streak in the year view: the day view's count, so it carries over 1 January
  s.curOf=h=>{const r=plan.find(x=>x.k===h);return r?streakOf(get,r,end,days[0]||end):0};
- s.hasStickers=hasStickers(profile);if(s.hasStickers)Object.assign(s,{stats:statsOf(me,shared,profile,today),album:me.album||{},stickerIds:profile.stickerIds||[]});
+ s.hasStickers=hasStickers(profile);if(s.hasStickers){const q=statsOf(me,shared,profile,today);Object.assign(s,{stats:q,album:me.album||{},stickerIds:profile.stickerIds||[],wallet:wallet(profile,q,me.album),worn:wornOf(profile,[...s.plan,...s.extra],q,me.album)})}
  s.hasCycle=hasCycle(profile);if(s.hasCycle)s.cycle=me.cycle||{};
  if(s.hasLog){s.log=Object.entries(me.log||{}).map(([id,e])=>({id,t:e.title,k:e.type,d:e.date,r:e.rating||0,n:e.note||""}));
   Object.assign(s,{goals:me.logGoals||{},lymin:LYMIN,lymax:+today.slice(0,4)+1})}
  return s}
 
-// the numbers the sticker rules look at. A good day: at least half done (on a logged period day one tick is enough). A day
-// without anything due neither counts nor breaks the streak, and today only breaks it once it is over
+// the numbers the sticker rules look at, from album.start on. A good day: at least half done (on a logged period day one tick is
+// enough). A day without anything due neither counts nor breaks the streak, and today only breaks it once it is over. Every 7
+// streak days earn a rest day (2 at most); a missed day uses one instead of breaking the streak
 let statMemo=[];
 export function statsOf(me,shared,profile,today){const key=[me,shared,profile,today];if(key.every((x,i)=>x===statMemo[i]))return statMemo[4];
- shared=shared||{};const plan=planOf(me,shared),A=me.days||{},B=shared.days||{},live=addDays(today,-7),per=hasCycle(profile)?Object.entries((me.cycle||{}).p||{}):[];
- const o={streak:0,best:0,good:0,perfect:0,mood:0,note:0,count:0,timed:0,walk:0,paws:0,books:0,projects:0,winter:0,spring:0,summer:0,autumn:0},of=(r,d)=>(r.shared?B:A)[d]||{};
- const sum=d=>{const x=(A[d]||{}).sum;if(x&&d<live)return x;const c=cnt(dayOf(me,shared,profile,d,plan));return [c.have,c.need]},ok=([h,n],d)=>n?h*2>=n||h>0&&per.some(([s,x])=>d>=s&&d<=(x.e||addDays(s,4))):null;
- for(const d of new Set([...Object.keys(A),...Object.keys(B)])){if(!isDate(d)||d>today)continue;const x=A[d]||{},c=sum(d);
-  if(ok(c,d)){o.good++;o[["winter","spring","summer","autumn"][Math.floor(+d.slice(5,7)%12/3)]]++}if(c[1]&&c[0]>=c[1])o.perfect++;if(x.mood)o.mood++;if(x.note)o.note++;
-  for(const r of plan){const t=of(r,d);if(r.kind==="count"){if(((t.cnt||{})[r.k]||0)>=r.n)o.count++}else if(r.kind==="dogs")o.paws+=r.shared?Object.keys((t.paws||{})[r.k]||{}).length:(t.cnt||{})[r.k]||0;
-   else if((t.ticks||{})[r.k]){if(r.kind==="timed")o.timed++;if(role(r,"walk"))o.walk++}}}
- if(hasLog(profile))for(const e of Object.values(me.log||{}))o[e.type==="book"?"books":"projects"]++;
- const first=Object.keys(A).filter(isDate).sort()[0]||today;
- for(let d=first;d<=today;d=addDays(d,1)){const g=ok(sum(d),d);if(g)o.best=Math.max(o.best,++o.streak);else if(g===false&&d!==today)o.streak=0}
+ const plan=planOf(me,shared||{}),A=me.days||{},live=addDays(today,-7),per=hasCycle(profile)?Object.entries((me.cycle||{}).p||{}):[],start=(me.album||{}).start||today,weeks={};
+ const o={start,streak:0,rest:0,rested:null,stars:0,packs:1,week:0},mon=d=>addDays(d,-weekday(d));
+ for(let d=start;d<=today;d=addDays(d,1)){const x=(A[d]||{}).sum,c=x&&d<live?null:cnt(dayOf(me,shared||{},profile,d,plan)),[h,n]=c?[c.have,c.need]:x;if(!n)continue;
+  if(h*2>=n||h>0&&per.some(([s,q])=>d>=s&&d<=(q.e||addDays(s,4)))){o.stars+=h>=n?2:1;weeks[mon(d)]=(weeks[mon(d)]||0)+1;if(++o.streak%7===0)o.rest=Math.min(2,o.rest+1)}
+  else if(d!==today){if(o.rest){o.rest--;o.rested=d}else o.streak=0}}
+ o.packs+=Object.values(weeks).filter(n=>n>=WEEK).length;o.week=weeks[mon(today)]||0;
  statMemo=[...key,o];return o}
 
 // year numbers for one habit (`h` a row key) or "all"; an open today does not break the current streak
@@ -300,12 +297,12 @@ export function sanitiseBackup(o,profile){
  if(hasStickers(profile)&&isObj(o.album)){const g=isObj(o.album.pages)?o.album.pages:{},pages={};
   for(const [m,L] of Object.entries(g)){if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(m)||!isObj(L))continue;const q={};
    for(const [i,x] of ents(L,40))if(isObj(x)&&okKey(x.s))q[i]={s:x.s,x:int(x.x,0,1000,500),y:int(x.y,0,1000,500),r:int(x.r,-180,180,0),z:int(x.z,40,260,100),o:int(x.o,0,9999,0)};pages[m]=q}
-  doc.album={got:Object.fromEntries(ents(o.album.got,1500).filter(([,v])=>isDate(v))),use:Object.fromEntries(ents(o.album.use,200).filter(([,v])=>Object.hasOwn(LOOKS,v))),pages}}
+  doc.album={...isDate(o.album.start)?{start:o.album.start}:{},wear:Object.fromEntries(ents(o.album.wear,200).filter(([,v])=>Number.isInteger(v)&&v>=0&&v<=99999)),got:Object.fromEntries(ents(o.album.got,1500).filter(([,v])=>isDate(v))),use:Object.fromEntries(ents(o.album.use,200).filter(([,v])=>Object.hasOwn(LOOKS,v))),pages}}
  return {when:str(o.saved,40)||"an unknown date",doc}}
 
 /* ---------------- the reducer ---------------- */
 export const UI0=today=>({view:"day",menu:null,pickDay:0,nopen:null,exp:{},addOpen:0,addDraft:"",editing:null,lerr:"",habit:"all",timer:null,toast:null,undo:null,
- newK:null,restore:null,ydOpen:0,ly:+today.slice(0,4),lf:"all",ldraft:null,lgerr:"",lgo:null,lwin:null,rm:null,cym:null,cyd:null,cydraft:null,cyerr:"",pgm:null,pgi:null,strk:null,stf:"all",stv:null});
+ newK:null,restore:null,ydOpen:0,ly:+today.slice(0,4),lf:"all",ldraft:null,lgerr:"",lgo:null,lwin:null,rm:null,cym:null,cyd:null,cydraft:null,cyerr:"",pgm:null,pgi:null,strk:null,stf:"all",stv:null,stpk:null,sthp:0});
 // why a period {s, e} cannot be saved next to the others, or "". `id`: the start of the period being edited
 const CYGAP=10,CYMAX=15;
 function cycleErr(p,id,x,today){if(!isDate(x.s))return "Pick the first day.";if(x.s>today||x.e>today)return "Those days are still to come.";if(x.s<"2000-01-01")return "Pick a date after 2000.";
@@ -403,7 +400,7 @@ export function act(st,a){
  case "addx":ui.addOpen=0;ui.addDraft="";break;
  case "adddraft":ui.addDraft=str(a.v,40);break;
  case "ydopen":ui.ydOpen=ui.ydOpen?0:1;break;
- case "go":Object.assign(ui,{view:k,rm:null,editing:null,ldraft:null,lgo:null,cydraft:null,cyerr:"",cyd:null,cym:null,pgm:null,pgi:null,strk:null,stv:null});break;
+ case "go":Object.assign(ui,{view:k,rm:null,editing:null,ldraft:null,lgo:null,cydraft:null,cyerr:"",cyd:null,cym:null,pgm:null,pgi:null,strk:null,stv:null,stpk:null,sthp:0});break;
  case "habit":ui.habit=k;break;
  case "edit":ui.editing=ui.editing===k?null:k;ui.lerr="";break;
  case "lin":ui.lerr="";break;
@@ -486,19 +483,23 @@ export function act(st,a){
  case "lgclr":{if(!LK.includes(k)||!lgoal(L,y,k))return st;delete me.logGoals[y][k];if(!Object.keys(me.logGoals[y]).length)delete me.logGoals[y];ui.lgo=null;say(`no ${LT[k][0]} goal for ${y}`,1);break}
  // sticker game (feature "stickers"): the month pages and the sticker of a row
  case "stfilter":ui.stf=k;ui.stv=null;break;
+ case "sthelp":ui.sthp=ui.sthp?0:1;break;
+ case "stbuy":{const x=catalog(P).by.get(a.v),al=me.album||{};if(!x||x.rule[0]!=="star"||(al.got||{})[x.id]||wallet(P,statsOf(st.me,st.shared,P,today),al).stars<PRICE)return st;map(map(me,"album"),"got")[x.id]=today;say(`${x.name} is yours`,1);break}
+ case "stpack":{if(ui.stpk&&a.v==="x"){ui.stpk=null;break}const al=me.album||{},q=catalog(P).list.filter(x=>x.rule[0]==="pack"&&!(al.got||{})[x.id]);if(!wallet(P,statsOf(st.me,st.shared,P,today),al).packs)return st;
+  ui.stpk=[];while(ui.stpk.length<PACK&&q.length){const [x]=q.splice(Math.floor(Math.random()*q.length),1);map(map(me,"album"),"got")[x.id]=today;ui.stpk.push(x.id)}if(!me.album.start)me.album.start=today;break}
  case "stlooks":ui.stv=ui.stv===k?null:k;break;
- case "stlook":{const x=catalog(P).by.get(a.v);if(!x||x.set!=="mine"||!isOpen(x,statsOf(st.me,st.shared,P,today),(me.album||{}).got))return st;const u=map(map(me,"album"),"use");if(x.base)u[x.base.id]=x.fin;else delete u[x.id];break}
+ case "stlook":{const x=catalog(P).by.get(a.v);if(!x||x.set!=="mine"||!isOpen(x,statsOf(st.me,st.shared,P,today),me.album))return st;const u=map(map(me,"album"),"use");if(x.base)u[x.base.id]=x.fin;else delete u[x.id];break}
  case "strows":ui.strk=ui.strk===k?null:k;break;
- case "stset":{const x=a.v&&catalog(P).by.get(a.v);if(!dr||a.v&&!(x&&isOpen(x,statsOf(st.me,st.shared,P,today),(me.album||{}).got)))return st;if(x)dr.st=x.id;else delete dr.st;ui.strk=null;break}
+ case "stset":{const x=a.v&&catalog(P).by.get(a.v);if(!dr||a.v&&!(x&&isOpen(x,statsOf(st.me,st.shared,P,today),me.album)))return st;if(x)dr.st=(x.base||x).id;else delete dr.st;ui.strk=null;break}
  case "pgmonth":{const m=(ui.pgm||today).slice(0,7)+"-01",v=sign(a.v)>0?addDays(m,32):addDays(m,-1);if(v.slice(0,7)>today.slice(0,7))return st;ui.pgm=v.slice(0,7)+"-01";ui.pgi=null;break}
  case "pgsel":ui.pgi=a.i==null||ui.pgi===a.i&&a.v!=="1"?null:a.i;break;
  case "pgadd":case "pgmove":case "pgset":{const pm=(ui.pgm||today).slice(0,7),g=map(map(map(me,"album"),"pages"),pm),top=Object.values(g).reduce((n,q)=>Math.max(n,q.o||0),0);
-  if(a.a==="pgadd"){const x=catalog(P).by.get(a.v),n=Object.keys(g).length;if(!x||!isOpen(x,statsOf(st.me,st.shared,P,today),(me.album||{}).got))return st;if(n>=40){say("this page is full: 40 stickers at most");break}
+  if(a.a==="pgadd"){const x=catalog(P).by.get(a.v),n=Object.keys(g).length;if(!x||!isOpen(x,statsOf(st.me,st.shared,P,today),me.album))return st;if(n>=40){say("this page is full: 40 stickers at most");break}
    const id=newKey();g[id]={s:x.id,x:200+n*173%600,y:220+n*97%560,r:n*37%24-12,z:100,o:Math.min(9999,top+1)};ui.pgi=id;break}
   const q=g[a.i??ui.pgi];if(!q)return st;
   if(a.a==="pgmove"){if(![a.x,a.y].every(Number.isFinite))return st;q.x=clamp(Math.round(a.x),0,1000);q.y=clamp(Math.round(a.y),0,1000);break}
   const r=q.r||0,z=q.z||100;if(a.v==="del"){delete g[a.i??ui.pgi];ui.pgi=null;say("sticker taken off",1)}else if(a.v==="front")q.o=Math.min(9999,top+1);
-  else if(a.v==="look"){const x=catalog(P).by.get(q.s),L=((x&&(x.base||x).looks)||[]).filter(y=>isOpen(y,statsOf(st.me,st.shared,P,today),(me.album||{}).got));if(L.length<2)return st;q.s=L[(L.indexOf(x)+1)%L.length].id}
+  else if(a.v==="look"){const x=catalog(P).by.get(q.s),L=((x&&(x.base||x).looks)||[]).filter(y=>isOpen(y,statsOf(st.me,st.shared,P,today),me.album));if(L.length<2)return st;q.s=L[(L.indexOf(x)+1)%L.length].id}
   else if(a.v==="big")q.z=clamp(Math.round(z*1.2),40,260);else if(a.v==="small")q.z=clamp(Math.round(z/1.2),40,260);else if(a.v==="left"||a.v==="right"){const w=r+(a.v==="left"?-15:15);q.r=w>180?w-360:w<-180?w+360:w}else return st;break}
  // period tracker (feature "cycle")
  case "cystart":{const d=a.v||today,p=map(map(me,"cycle"),"p"),err=cycleErr(p,null,{s:d},today);if(err){say(err);break}p[d]={};ui.cydraft=null;say(`period started ${d===today?"today":lbl(d)}`,1);break}
@@ -517,10 +518,13 @@ export function act(st,a){
  case "cyday":if(!isDate(a.v))return st;ui.cyd=ui.cyd===a.v?null:a.v;break;
  default:return st}
  sums(me,sh,P,today,touched);
- // stickers this action opened: lasting ones are written down, so nothing takes them away later
- if(hasStickers(P)&&(touched.size||a.a==="lsave")){const L=catalog(P).list,was=statsOf(st.me,st.shared,P,today).streak,now1=statsOf(me,sh,P,today),got=(me.album||{}).got||{};
-  const fresh=L.filter(x=>x.rule[1]&&(isStreak(x)?x.rule[1]>was&&x.rule[1]<=now1.streak:!got[x.id]&&isEarned(x,now1)));
-  for(const x of fresh)if(!isStreak(x))map(map(me,"album"),"got")[x.id]=today;
-  if(fresh.length){const m=fresh.length>1?`${fresh.length} new stickers!`:`new sticker: ${fresh[0].name}!`;ui.toast=ui.toast&&ui.toast!==st.ui.toast&&!ui.toast.at?{...ui.toast,m:ui.toast.m+" · "+m}:{m,undo:false}}}
+ // sticker game: count what the ticked rows wear, write down new looks, and say what this action brought
+ if(hasStickers(P)&&touched.size){const was=statsOf(st.me,st.shared,P,today),L=catalog(P),al=map(me,"album"),got=()=>al.got||{};if(!al.start)al.start=today;
+  for(const d of touched){if(d<al.start||d>today)continue;const x=dayOf(st.me,st.shared||{},P,d),y=dayOf(me,sh,P,d),worn=wornOf(P,[...x.plan,...x.extra],was,st.me.album);
+   for(const r of rows(y)){const b=L.by.get(worn[r.k]),n=isDone(y,r)-isDone(x,r);if(b&&b.looks&&n)map(al,"wear")[b.id]=Math.max(0,wornCount(b,al)+n)}}
+  const now1=statsOf(me,sh,P,today),fresh=L.list.filter(x=>isStreak(x)?x.rule[1]>was.streak&&x.rule[1]<=now1.streak:x.rule[0]==="wear"&&!got()[x.id]&&isEarned(x,now1,al));
+  for(const x of fresh)if(!isStreak(x))map(al,"got")[x.id]=today;
+  const n=now1.stars-was.stars,m=[n>0&&(n>1?`+${n} stars`:"+1 star"),now1.packs>was.packs&&"a sticker pack is waiting",fresh.length&&(fresh.length>1?`${fresh.length} new stickers!`:`new: ${fresh[0].name}!`)].filter(Boolean).join(" · ");
+  if(m)ui.toast=ui.toast&&ui.toast!==st.ui.toast&&!ui.toast.at?{...ui.toast,m:ui.toast.m+" · "+m}:{m,undo:false}}
  if(undo)ui.undo={me:diff(me,st.me),shared:diff(sh,st.shared||{}),fme:diff(st.me,me),fsh:diff(st.shared||{},sh)};
  return {...st,me,shared:sh,ui}}

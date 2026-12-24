@@ -610,7 +610,6 @@ input.vin[type=time]{width:6.6em}
 .pe.f-heart>.pst{filter:drop-shadow(0 1px 1px rgba(90,42,68,.35))}
 .pe.f-heart::before{border-radius:0;box-shadow:none;background:#fff;-webkit-mask:var(--heart);mask:var(--heart)}
 .f-heart .pst .pc{border-radius:0;box-shadow:none;-webkit-mask:var(--heart);mask:var(--heart)}
-.cyhead .num{font:700 34px/1 var(--hand);color:var(--acc)}
 .stg{display:grid;gap:18px;margin:14px 0 18px}
 .stg>*{min-width:0}
 @container (min-width:820px){.stg{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}}
@@ -646,3 +645,24 @@ input.vin[type=time]{width:6.6em}
 .lks button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;border:2px solid var(--line);border-radius:14px;background:none;color:var(--ink);font-size:13px;line-height:1.25}
 .lks button>:first-child{width:72px;height:72px;margin-bottom:3px}
 .lks button[aria-pressed=true]{border-color:var(--acc);background:var(--soft)}
+.gt{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.gt>div{display:flex;align-items:center;gap:12px;padding:12px;border:2px solid var(--line);border-radius:18px;background:var(--card)}
+.gt .num{flex:none;min-width:58px;text-align:center;font:700 34px/1 var(--hand);color:var(--acc)}
+.gt p{margin:0;min-width:0}
+.gt b,.gt small{display:block}
+.gt small{font-size:13px;font-weight:700;color:var(--mut)}
+.gt .btn{margin-top:6px}
+.gp{margin-top:10px;padding:14px;border:2px dashed var(--acc);border-radius:18px;background:var(--soft);text-align:center}
+.gp>div{display:flex;justify-content:center;gap:22px;margin:8px 0 12px}
+.gp span span,.gp .og{width:110px;height:110px;margin:0 auto 4px}
+.gp div>span{font-weight:800}
+@media (prefers-reduced-motion:no-preference){.gp .og{animation:peel .5s cubic-bezier(.2,.9,.3,1.4)}}
+.gh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.gh .cap{margin:0}
+.gh .btn{flex:none;white-space:nowrap}
+.stc .can>:first-child{opacity:.75}
+.ghow{margin-top:8px;padding:14px;border:2px solid var(--line);border-radius:18px;background:var(--card)}
+.ghow dl{margin:0;display:grid;gap:10px 22px}
+@container (min-width:820px){.ghow dl{grid-template-columns:1fr 1fr}}
+.ghow dt{font:700 20px/1.2 var(--hand);color:var(--acc)}
+.ghow dd{margin:2px 0 0}

@@ -494,6 +494,7 @@ root.addEventListener("click", e => {
   if (!b || !root.contains(b) || b.disabled || b.matches("input,textarea,select,form")) return;
   const d = b.dataset;
   dispatch({a: d.a, k: d.k, v: d.v, i: d.i, f: d.f});
+  if (d.to) root.querySelector(d.to)?.scrollIntoView();
 });
 root.addEventListener("input", e => {
   const t = e.target, d = t.dataset;
@@ -570,7 +571,7 @@ root.addEventListener("keydown", e => {
 });
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !st) return;
-  const u = st.ui, close = u.restore ? {a: "rstx"} : u.rm ? {a: "rmx"} : u.menu ? {a: "menu", k: u.menu} : u.ldraft ? {a: "lx"} : u.cydraft ? {a: "cyx"} : u.strk ? {a: "strows", k: u.strk} : u.pgi ? {a: "pgsel"}
+  const u = st.ui, close = u.restore ? {a: "rstx"} : u.rm ? {a: "rmx"} : u.menu ? {a: "menu", k: u.menu} : u.ldraft ? {a: "lx"} : u.cydraft ? {a: "cyx"} : u.sthp ? {a: "sthelp"} : u.strk ? {a: "strows", k: u.strk} : u.pgi ? {a: "pgsel"}
     : u.lgo ? {a: "lgo", k: u.lgo} : u.nopen ? {a: "notes", k: u.nopen} : u.ydOpen ? {a: "ydopen"} : u.addOpen ? {a: "addx"}
     : u.editing ? {a: "edit", k: u.editing} : u.timer && !u.timer.run ? {a: "tclose"} : null;
   if (close) { e.preventDefault(); dispatch(close); }
