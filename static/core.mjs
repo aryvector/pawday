@@ -3,7 +3,7 @@
 // DOCUMENTS (server-stored, changed only by RFC 7396 merge patches; they never hold null, a patch null means "delete")
 //   me      {v, rev, rows:{k:row}, order:[k], prefs:{theme,flen,blen}, days:{date:day}, log?:{id:entry}, logGoals?:{"2026":{book,project}},
 //            cycle?:{pause?:1, p:{firstDay:{e?:lastDay}}}}   (feature "cycle"; predictions live in cycle.mjs, never stored)
-//            album?:{got:{stickerId:dateEarned}, pages:{"2026-12":{itemId:{s:stickerId,x,y (0-1000),r (deg),z (percent),o (layer)}}}}   (sticker game, album.mjs)
+//            album?:{got:{stickerId:dateEarned}, use:{pictureId:"glitter"|"holo"|"gold"|"heart"}, pages:{"2026-12":{itemId:{s:stickerId,x,y (0-1000),r (deg),z (percent),o (layer)}}}}   (sticker game, album.mjs)
 //   row     {l, t, kind: tick|opt|info|list|count|timed|dogs, s, days:[0..6, Mon=0], types?:[dayType], streak 0|1, goal 0-7,
 //            items?:[text] (list), n?, unit? (count), min? (timed), note, links:[url], st? (sticker id),
 //            at?:{date:t} (a different time on those dates, e.g. a wake time that moves earlier day by day)}
@@ -42,7 +42,7 @@
 // so it only reverts what that action changed, not what synced in since.
 // Action fields: {a, k (row key / log id / type), v, i (item id or index), l (text), f (field), u (link), now (ms), st (sticker)}.
 
-import {catalog,isOpen,isStreak} from "./album.mjs";
+import {catalog,isEarned,isOpen,isStreak,LOOKS} from "./album.mjs";
 export const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const safeUrl=v=>{let u=String(v==null?"":v).trim();if(!u||u.length>300)return null;if(!/^[a-z][a-z0-9+.-]*:/i.test(u))u="https://"+u;try{const x=new URL(u);return (x.protocol==="https:"||x.protocol==="http:")&&x.hostname.includes(".")?x.href:null}catch(e){return null}};
 export const linkLabel=u=>{const x=new URL(u),p=x.pathname.length>1?x.pathname:"";return (x.hostname.replace(/^www\./,"")+p).slice(0,48)};
@@ -211,7 +211,7 @@ export function buildView(me,shared,profile,date,now){shared=shared||{};
 let statMemo=[];
 export function statsOf(me,shared,profile,today){const key=[me,shared,profile,today];if(key.every((x,i)=>x===statMemo[i]))return statMemo[4];
  shared=shared||{};const plan=planOf(me,shared),A=me.days||{},B=shared.days||{},live=addDays(today,-7),per=hasCycle(profile)?Object.entries((me.cycle||{}).p||{}):[];
- const o={streak:0,good:0,perfect:0,mood:0,note:0,count:0,timed:0,walk:0,paws:0,books:0,projects:0,winter:0,spring:0,summer:0,autumn:0},of=(r,d)=>(r.shared?B:A)[d]||{};
+ const o={streak:0,best:0,good:0,perfect:0,mood:0,note:0,count:0,timed:0,walk:0,paws:0,books:0,projects:0,winter:0,spring:0,summer:0,autumn:0},of=(r,d)=>(r.shared?B:A)[d]||{};
  const sum=d=>{const x=(A[d]||{}).sum;if(x&&d<live)return x;const c=cnt(dayOf(me,shared,profile,d,plan));return [c.have,c.need]},ok=([h,n],d)=>n?h*2>=n||h>0&&per.some(([s,x])=>d>=s&&d<=(x.e||addDays(s,4))):null;
  for(const d of new Set([...Object.keys(A),...Object.keys(B)])){if(!isDate(d)||d>today)continue;const x=A[d]||{},c=sum(d);
   if(ok(c,d)){o.good++;o[["winter","spring","summer","autumn"][Math.floor(+d.slice(5,7)%12/3)]]++}if(c[1]&&c[0]>=c[1])o.perfect++;if(x.mood)o.mood++;if(x.note)o.note++;
@@ -219,7 +219,7 @@ export function statsOf(me,shared,profile,today){const key=[me,shared,profile,to
    else if((t.ticks||{})[r.k]){if(r.kind==="timed")o.timed++;if(role(r,"walk"))o.walk++}}}
  if(hasLog(profile))for(const e of Object.values(me.log||{}))o[e.type==="book"?"books":"projects"]++;
  const first=Object.keys(A).filter(isDate).sort()[0]||today;
- for(let d=today;d>=first;d=addDays(d,-1)){const g=ok(sum(d),d);if(g)o.streak++;else if(g===false&&d!==today)break}
+ for(let d=first;d<=today;d=addDays(d,1)){const g=ok(sum(d),d);if(g)o.best=Math.max(o.best,++o.streak);else if(g===false&&d!==today)o.streak=0}
  statMemo=[...key,o];return o}
 
 // year numbers for one habit (`h` a row key) or "all"; an open today does not break the current streak
@@ -300,12 +300,12 @@ export function sanitiseBackup(o,profile){
  if(hasStickers(profile)&&isObj(o.album)){const g=isObj(o.album.pages)?o.album.pages:{},pages={};
   for(const [m,L] of Object.entries(g)){if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(m)||!isObj(L))continue;const q={};
    for(const [i,x] of ents(L,40))if(isObj(x)&&okKey(x.s))q[i]={s:x.s,x:int(x.x,0,1000,500),y:int(x.y,0,1000,500),r:int(x.r,-180,180,0),z:int(x.z,40,260,100),o:int(x.o,0,9999,0)};pages[m]=q}
-  doc.album={got:Object.fromEntries(ents(o.album.got,500).filter(([,v])=>isDate(v))),pages}}
+  doc.album={got:Object.fromEntries(ents(o.album.got,1500).filter(([,v])=>isDate(v))),use:Object.fromEntries(ents(o.album.use,200).filter(([,v])=>Object.hasOwn(LOOKS,v))),pages}}
  return {when:str(o.saved,40)||"an unknown date",doc}}
 
 /* ---------------- the reducer ---------------- */
 export const UI0=today=>({view:"day",menu:null,pickDay:0,nopen:null,exp:{},addOpen:0,addDraft:"",editing:null,lerr:"",habit:"all",timer:null,toast:null,undo:null,
- newK:null,restore:null,ydOpen:0,ly:+today.slice(0,4),lf:"all",ldraft:null,lgerr:"",lgo:null,lwin:null,rm:null,cym:null,cyd:null,cydraft:null,cyerr:"",pgm:null,pgi:null,strk:null,stf:"all"});
+ newK:null,restore:null,ydOpen:0,ly:+today.slice(0,4),lf:"all",ldraft:null,lgerr:"",lgo:null,lwin:null,rm:null,cym:null,cyd:null,cydraft:null,cyerr:"",pgm:null,pgi:null,strk:null,stf:"all",stv:null});
 // why a period {s, e} cannot be saved next to the others, or "". `id`: the start of the period being edited
 const CYGAP=10,CYMAX=15;
 function cycleErr(p,id,x,today){if(!isDate(x.s))return "Pick the first day.";if(x.s>today||x.e>today)return "Those days are still to come.";if(x.s<"2000-01-01")return "Pick a date after 2000.";
@@ -403,7 +403,7 @@ export function act(st,a){
  case "addx":ui.addOpen=0;ui.addDraft="";break;
  case "adddraft":ui.addDraft=str(a.v,40);break;
  case "ydopen":ui.ydOpen=ui.ydOpen?0:1;break;
- case "go":Object.assign(ui,{view:k,rm:null,editing:null,ldraft:null,lgo:null,cydraft:null,cyerr:"",cyd:null,cym:null,pgm:null,pgi:null,strk:null});break;
+ case "go":Object.assign(ui,{view:k,rm:null,editing:null,ldraft:null,lgo:null,cydraft:null,cyerr:"",cyd:null,cym:null,pgm:null,pgi:null,strk:null,stv:null});break;
  case "habit":ui.habit=k;break;
  case "edit":ui.editing=ui.editing===k?null:k;ui.lerr="";break;
  case "lin":ui.lerr="";break;
@@ -485,7 +485,9 @@ export function act(st,a){
   if(!w0&&won(L2,y,k)){ui.lwin=k;say(`${nOf(lcnt(L2,y,k),k)} in ${y} · goal reached!`,1)}break}
  case "lgclr":{if(!LK.includes(k)||!lgoal(L,y,k))return st;delete me.logGoals[y][k];if(!Object.keys(me.logGoals[y]).length)delete me.logGoals[y];ui.lgo=null;say(`no ${LT[k][0]} goal for ${y}`,1);break}
  // sticker game (feature "stickers"): the month pages and the sticker of a row
- case "stfilter":ui.stf=k;break;
+ case "stfilter":ui.stf=k;ui.stv=null;break;
+ case "stlooks":ui.stv=ui.stv===k?null:k;break;
+ case "stlook":{const x=catalog(P).by.get(a.v);if(!x||x.set!=="mine"||!isOpen(x,statsOf(st.me,st.shared,P,today),(me.album||{}).got))return st;const u=map(map(me,"album"),"use");if(x.base)u[x.base.id]=x.fin;else delete u[x.id];break}
  case "strows":ui.strk=ui.strk===k?null:k;break;
  case "stset":{const x=a.v&&catalog(P).by.get(a.v);if(!dr||a.v&&!(x&&isOpen(x,statsOf(st.me,st.shared,P,today),(me.album||{}).got)))return st;if(x)dr.st=x.id;else delete dr.st;ui.strk=null;break}
  case "pgmonth":{const m=(ui.pgm||today).slice(0,7)+"-01",v=sign(a.v)>0?addDays(m,32):addDays(m,-1);if(v.slice(0,7)>today.slice(0,7))return st;ui.pgm=v.slice(0,7)+"-01";ui.pgi=null;break}
@@ -496,6 +498,7 @@ export function act(st,a){
   const q=g[a.i??ui.pgi];if(!q)return st;
   if(a.a==="pgmove"){if(![a.x,a.y].every(Number.isFinite))return st;q.x=clamp(Math.round(a.x),0,1000);q.y=clamp(Math.round(a.y),0,1000);break}
   const r=q.r||0,z=q.z||100;if(a.v==="del"){delete g[a.i??ui.pgi];ui.pgi=null;say("sticker taken off",1)}else if(a.v==="front")q.o=Math.min(9999,top+1);
+  else if(a.v==="look"){const x=catalog(P).by.get(q.s),L=((x&&(x.base||x).looks)||[]).filter(y=>isOpen(y,statsOf(st.me,st.shared,P,today),(me.album||{}).got));if(L.length<2)return st;q.s=L[(L.indexOf(x)+1)%L.length].id}
   else if(a.v==="big")q.z=clamp(Math.round(z*1.2),40,260);else if(a.v==="small")q.z=clamp(Math.round(z/1.2),40,260);else if(a.v==="left"||a.v==="right"){const w=r+(a.v==="left"?-15:15);q.r=w>180?w-360:w<-180?w+360:w}else return st;break}
  // period tracker (feature "cycle")
  case "cystart":{const d=a.v||today,p=map(map(me,"cycle"),"p"),err=cycleErr(p,null,{s:d},today);if(err){say(err);break}p[d]={};ui.cydraft=null;say(`period started ${d===today?"today":lbl(d)}`,1);break}
@@ -516,7 +519,7 @@ export function act(st,a){
  sums(me,sh,P,today,touched);
  // stickers this action opened: lasting ones are written down, so nothing takes them away later
  if(hasStickers(P)&&(touched.size||a.a==="lsave")){const L=catalog(P).list,was=statsOf(st.me,st.shared,P,today).streak,now1=statsOf(me,sh,P,today),got=(me.album||{}).got||{};
-  const fresh=L.filter(x=>x.rule[1]&&(isStreak(x)?x.rule[1]>was&&x.rule[1]<=now1.streak:!got[x.id]&&isOpen(x,now1)));
+  const fresh=L.filter(x=>x.rule[1]&&(isStreak(x)?x.rule[1]>was&&x.rule[1]<=now1.streak:!got[x.id]&&isEarned(x,now1)));
   for(const x of fresh)if(!isStreak(x))map(map(me,"album"),"got")[x.id]=today;
   if(fresh.length){const m=fresh.length>1?`${fresh.length} new stickers!`:`new sticker: ${fresh[0].name}!`;ui.toast=ui.toast&&ui.toast!==st.ui.toast&&!ui.toast.at?{...ui.toast,m:ui.toast.m+" · "+m}:{m,undo:false}}}
  if(undo)ui.undo={me:diff(me,st.me),shared:diff(sh,st.shared||{}),fme:diff(st.me,me),fsh:diff(st.shared||{},sh)};
