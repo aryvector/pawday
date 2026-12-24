@@ -548,3 +548,48 @@ input.vin[type=time]{width:6.6em}
 .addf select{min-height:44px;width:100%;border:2px solid var(--line);border-radius:12px;padding:6px 10px;background:var(--page);color:var(--ink);font:inherit}
 /* day types on a row */
 .tys{display:flex;flex-wrap:wrap;gap:4px 14px}
+/* ================= period tracker (feature "cycle") ================= */
+.cdrop{width:22px;height:22px;flex:none}
+.cdrop path{fill:#ff6f94;stroke:#d9486f;stroke-width:1.4}
+.cyline{display:flex;align-items:center;gap:10px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:8px 10px}
+.cyline p{margin:0;flex:1;min-width:0;line-height:1.3}
+.cyline span{display:block;font-size:13px;font-weight:700;color:var(--mut)}
+.cyhead{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.cyhead p{margin:4px 0 0;font-weight:700;color:var(--mut)}
+.cyhead .big{width:58px;height:58px;display:grid;place-items:center;border-radius:50%;background:var(--soft);flex:none}
+.cyhead .cdrop{width:34px;height:34px}
+.btn .cdrop{width:18px;height:18px}
+.btn.pri .cdrop path{fill:currentColor;stroke:none}
+.cyf{margin:12px 0 0}
+.cyr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+@container (max-width:380px){.cyr{grid-template-columns:minmax(0,1fr)}}
+.cyr input{min-width:0;width:100%}
+.cyg{display:grid;gap:18px;margin-top:16px}
+@container (min-width:820px){.cyg{grid-template-columns:minmax(0,1fr) 340px;align-items:start}}
+.cyside{display:grid;gap:16px}
+.cd{position:relative;aspect-ratio:1;min-height:40px;display:grid;place-items:center;border-radius:12px;border:2px solid transparent;font-weight:800;font-size:14px;font-variant-numeric:tabular-nums}
+@container (min-width:820px){.cym .cd{aspect-ratio:auto;height:60px}}
+.cd:hover{border-color:var(--line)}
+.cd.may{border:2px dashed color-mix(in srgb,#ff6f94 calc(30% + var(--b)),transparent);background:color-mix(in srgb,#ff6f94 calc(var(--b)*.55),transparent)}
+.cd.on,.k.on{background:#ff6f94;color:#3b0f1f}
+.cd.today>span{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:3px}
+.cd.sel{outline:3px solid var(--acc);outline-offset:1px}
+.cd>span{margin-top:-7px}
+.cd .fe,.cd .ov{position:absolute;bottom:5px;left:50%;transform:translateX(-50%)}
+.cd .fe{width:56%;height:5px;border-radius:9px;background:#2fae84;opacity:var(--fe)}
+.cd .ov,.k.ov{width:7px;height:7px;border-radius:50%;background:#2fae84;box-shadow:0 0 0 1.5px var(--page),0 0 0 3.5px #2fae84}
+.cyleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 0;font-size:13px;font-weight:700;color:var(--mut)}
+.cyleg span{display:inline-flex;align-items:center;gap:7px}
+.k{width:16px;height:16px;border-radius:5px;display:inline-block;flex:none}
+.k.may{border:2px dashed #ff6f94;background:color-mix(in srgb,#ff6f94 30%,transparent)}
+.k.fe{height:5px;background:#2fae84}
+.k.ov{margin:0 4px}
+.cysel{margin-top:10px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:10px 12px;display:grid;gap:8px}
+.cysel p{margin:0;font-weight:700}
+.cysel b{display:block}
+.cyn,.cyl,.cynotes{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.cyn li,.cyl li:not(.open),.cynotes li{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:8px 12px;font-weight:700}
+.cyn b,.cyn span,.cyn small,.cyl small{display:block}
+.cyn small,.cyl small{font-size:13px;color:var(--mut);margin-top:2px}
+.cyl li:not(.open){display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cynotes li{background:var(--butter)}

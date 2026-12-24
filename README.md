@@ -69,6 +69,7 @@ Open the printed link in your browser. To be jill as well, use a private window 
 | **Two people** | shared rows, ticks show who did them, live sync every 4 seconds |
 | **Your data** | backup and restore as JSON, CSV export, 30 daily copies on the server |
 | **Looks** | two styles, sheet (dark or light) and diary (day or night), each with its own accent colour |
+| **Period tracker** | optional: mark the first and last day; it forecasts the next three periods, fertile days and ovulation as ranges, from two or three past dates. A guess from dates, not birth control. Never in the CSV |
 | **Diary extras** | a finished log of books and projects with ratings, notes and a yearly goal; your own stickers |
 
 <p align="center">
@@ -87,7 +88,7 @@ Everything about the people and their starting plans lives in `config/config.jso
 | `origin` | the exact address people open, e.g. `https://plan.example.com`. Requests from any other origin are refused. |
 | `base` | a path prefix if the app is not at the root, otherwise `""` |
 | `port` | the local port, 8377 by default |
-| `users.<id>` | `name`, `style` (`sheet` or `diary`), `accent` colour, `features` (`log`, `stickers`), `dayTypes`, `starterPlan`, `stickers` |
+| `users.<id>` | `name`, `style` (`sheet` or `diary`), `accent` colour, `features` (`log`, `stickers`, `cycle`; the last two need the diary style), `dayTypes`, `starterPlan`, `stickers` |
 | `sharedStarter` | rows both people start with, such as the dog outings |
 
 A row in a starter plan:

@@ -68,7 +68,7 @@ export default async function diary(T) {
 
   /* ---------------- the day ---------------- */
   check("D1 start: nothing done", [await pct(), await A.text(".pct span")], ["0%", "done · 0 of 10"]);
-  check("D1 nav", (await texts(".menu .mi")).join(","), "today,year,finished,edit plan,my devices,night");
+  check("D1 nav", (await texts(".menu .mi")).join(","), "today,year,finished,cycle,edit plan,my devices,night");
   check("D1 status", await A.text("#sync"), "live · in sync");
   check("D1 drawn stickers (no own pictures)", [await count("[data-a=tick] svg.st"), await count(".pst")], [5, 0]);
   await A.ev(`window.__paints=0;new MutationObserver(()=>window.__paints++).observe(document.querySelector("#app"),{childList:true});1`);
@@ -518,6 +518,27 @@ export default async function diary(T) {
   await FX.ctl("restart");
   await reload();
   check("S3 without own stickers the drawn ones are back", [await count(".pst"), await count("[data-a=tick] svg.st") > 0], [0, true]);
+
+  /* ---------------- period tracker (feature "cycle") ---------------- */
+  const back = n => new Date(Date.parse(DAY) - n * 864e5).toISOString().slice(0, 10), saved = () => A.ev(`fetch("api/u/${U}/state").then(r=>r.json()).then(x=>JSON.stringify(Object.entries((x.me.cycle||{}).p||{}).sort()))`);
+  const savedAs = async want => { for (let i = 0; i < 40 && await saved() !== want; i++) await sleep(150); return saved(); };
+  await go("cycle");
+  check("P1 a new page offers the last months, all optional", [await count(".cyn"), await count("[data-a=cyform][data-v='3']")], [0, 1]);
+  await A.click("[data-a=cyform]");
+  check("P2 three months, first day and how long", await A.ev(`[...document.querySelectorAll("form[data-f=cysave] input")].map(i=>i.name+(i.required?"!":"")).join()`), "s0,n0,s1,n1,s2,n2");
+  const want = JSON.stringify([[back(54), {e: back(51)}], [back(25), {e: back(21)}]]);
+  await A.submit("form[data-f=cysave]", {s0: back(25), n0: 5, s1: back(54), n1: 4});
+  await A.until(`document.querySelectorAll(".cyn li").length===3`);
+  check("P3 saved on the server", await savedAs(want), want);
+  check("P4 the calendar shows logged and likely days", [await count(".cd.on") > 0 || await count(".cd.may") > 0, await count(".cyl li")], [true, 2]);
+  await A.click("[data-a=cystart]");
+  await A.until(`/day 1/.test(document.querySelector(".cyhead h3").textContent)`);
+  await A.click("[data-a=undo]");
+  await A.until(`document.querySelectorAll(".cyl li").length===2`);
+  await go("day");
+  check("P5 the day page has one line about it", await count(".cyline"), 1);
+  check("P6 no sideways scroll on a small phone", (await size(320), await go("cycle"), await A.ev("document.documentElement.scrollWidth<=innerWidth")), true);
+  await size(390);
 
   /* ---------------- screenshots for a look next to the sample ---------------- */
   if (process.env.SHOTS) {

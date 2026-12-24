@@ -1,7 +1,8 @@
 // pawday core: the model under both views. No DOM, no dependencies.
 //
 // DOCUMENTS (server-stored, changed only by RFC 7396 merge patches; they never hold null, a patch null means "delete")
-//   me      {v, rev, rows:{k:row}, order:[k], prefs:{theme,flen,blen}, days:{date:day}, log?:{id:entry}, logGoals?:{"2026":{book,project}}}
+//   me      {v, rev, rows:{k:row}, order:[k], prefs:{theme,flen,blen}, days:{date:day}, log?:{id:entry}, logGoals?:{"2026":{book,project}},
+//            cycle?:{pause?:1, p:{firstDay:{e?:lastDay}}}}   (feature "cycle"; predictions live in cycle.mjs, never stored)
 //   row     {l, t, kind: tick|opt|info|list|count|timed|dogs, s, days:[0..6, Mon=0], types?:[dayType], streak 0|1, goal 0-7,
 //            items?:[text] (list), n?, unit? (count), min? (timed), note, links:[url], st? (sticker id),
 //            at?:{date:t} (a different time on those dates, e.g. a wake time that moves earlier day by day)}
@@ -11,7 +12,7 @@
 //   shared  {v, rev, rows:{k:row}, days:{date:{ticks:{k:userId}, cnt:{k:n}, lst:{k:{itemId:{l,on,o}}}, paws:{k:{outingId:userId}}}}}
 //   A shared row's day state lives in shared.days; a personal row's in me.days. A personal `dogs` row keeps its outings in cnt.
 //
-// PROFILE (GET api/me) {id, name, style: sheet|diary, accent, features:["log","stickers"], dayTypes:[{id,label}] (empty: built-in
+// PROFILE (GET api/me) {id, name, style: sheet|diary, accent, features:["log","stickers","cycle"], dayTypes:[{id,label}] (empty: built-in
 //          weekday and weekend kinds), starter:{rows,order}, stickers, people:{id:name}}
 //
 // VIEW STATE `s` = buildView(me, shared, profile, date, now); viewOf(st, now) adds the UI state on top.
@@ -30,6 +31,7 @@
 //   WAKE:[14 x minutes|null ending at date], WAVG "h:mm"|"–", wakeGoal minutes|null, walkWeek (minutes)
 //   HAB:[[k, l, csvColumn?, full?, unit?]], yearOf:[{iso,m,d,hb:{k:1|0},v:{k:n},pct,mood,energy,td}], year
 //      (hb has no key on a day the habit was not due: unscheduled, skipped or moved)
+//   hasCycle, cycle:{pause?, p}                                             (only with feature "cycle"; not in the CSV)
 //   log:[{id,t,k,d,r,n}], goals:{year:{book,project}}, lymin, lymax          (only with feature "log")
 // View helpers on `s`: rows, counted, isDone, away, LI, cnt, prog, left, dayLbl, dayIso, yearStats, csvOf, lcnt, lgoal, won, nOf.
 //
@@ -103,6 +105,7 @@ const sign=v=>+v<0?-1:1;
 const map=(o,f)=>o[f]||(o[f]={});
 export const newKey=()=>"r"+[...crypto.getRandomValues(new Uint8Array(7))].map(x=>"abcdefghijklmnopqrstuvwxyz0123456789"[x%36]).join("");
 export const hasLog=p=>{const f=p&&p.features;return Array.isArray(f)?f.includes("log"):!!(f&&f.log)};
+export const hasCycle=p=>!!p&&Array.isArray(p.features)&&p.features.includes("cycle");
 const kindsOf=(p,wd)=>{const t=p&&p.dayTypes;return t&&t.length?t.map(x=>[x.id,x.label]):KINDS0[wd>4?"we":"wd"]};
 // every kind of day a row can be limited to: the profile's own, or the built-in weekday and weekend kinds, each id once
 export const typesOf=p=>{const L=[...kindsOf(p,0),...kindsOf(p,5)];return L.filter((x,i)=>L.findIndex(y=>y[0]===x[0])===i)};
@@ -193,6 +196,7 @@ export function buildView(me,shared,profile,date,now){shared=shared||{};
   s.yearOf.push({iso:d,m:+d.slice(5,7)-1,d:x.dom,hb,v,pct:dayPct(x,today),mood:x.mood,energy:x.energy,td:d===today?1:0})}
  // a habit's current streak in the year view: the day view's count, so it carries over 1 January
  s.curOf=h=>{const r=plan.find(x=>x.k===h);return r?streakOf(get,r,end,days[0]||end):0};
+ s.hasCycle=hasCycle(profile);if(s.hasCycle)s.cycle=me.cycle||{};
  if(s.hasLog){s.log=Object.entries(me.log||{}).map(([id,e])=>({id,t:e.title,k:e.type,d:e.date,r:e.rating||0,n:e.note||""}));
   Object.assign(s,{goals:me.logGoals||{},lymin:LYMIN,lymax:+today.slice(0,4)+1})}
  return s}
@@ -269,11 +273,21 @@ export function sanitiseBackup(o,profile){
    if(title&&LK.includes(e.type)&&isDate(e.date)&&e.date>=LYMIN+"-01-01")doc.log[id]={title,type:e.type,date:e.date,rating:int(e.rating,0,5,0),note:str(e.note,200)}}
   doc.logGoals={};for(const [y,g] of Object.entries(isObj(o.logGoals)?o.logGoals:{})){if(!/^20\d\d$/.test(y)||!isObj(g))continue;
    const c={};for(const k of LK)if(Number.isInteger(g[k])&&g[k]>=1)c[k]=Math.min(g[k],99);if(Object.keys(c).length)doc.logGoals[y]=c}}
+ if(hasCycle(profile)&&isObj(o.cycle)){const p={};
+  for(const [d,x] of Object.entries(isObj(o.cycle.p)?o.cycle.p:{}))if(isDate(d)&&isObj(x)&&Object.keys(p).length<600)p[d]=isDate(x.e)&&x.e>=d?{e:x.e}:{};
+  doc.cycle={...(o.cycle.pause?{pause:1}:{}),p}}
  return {when:str(o.saved,40)||"an unknown date",doc}}
 
 /* ---------------- the reducer ---------------- */
 export const UI0=today=>({view:"day",menu:null,pickDay:0,nopen:null,exp:{},addOpen:0,addDraft:"",editing:null,lerr:"",habit:"all",timer:null,toast:null,undo:null,
- newK:null,restore:null,ydOpen:0,ly:+today.slice(0,4),lf:"all",ldraft:null,lgerr:"",lgo:null,lwin:null,rm:null});
+ newK:null,restore:null,ydOpen:0,ly:+today.slice(0,4),lf:"all",ldraft:null,lgerr:"",lgo:null,lwin:null,rm:null,cym:null,cyd:null,cydraft:null,cyerr:""});
+// why a period {s, e} cannot be saved next to the others, or "". `id`: the start of the period being edited
+const CYGAP=10,CYMAX=15;
+function cycleErr(p,id,x,today){if(!isDate(x.s))return "Pick the first day.";if(x.s>today||x.e>today)return "Those days are still to come.";if(x.s<"2000-01-01")return "Pick a date after 2000.";
+ if(x.e&&(!isDate(x.e)||x.e<x.s))return "The last day is before the first day.";if(x.e&&x.e>=addDays(x.s,CYMAX))return `More than ${CYMAX} days. Check the last day.`;
+ for(const [s,q] of Object.entries(p)){if(s===id)continue;const [a,b]=s<x.s?[{s,e:q.e},x]:[x,{s,e:q.e}];
+  if(b.s<addDays(a.s,CYGAP)||a.e&&a.e>=b.s)return `Too close to the one that started ${lbl(s)} ${MON[+s.slice(5,7)-1]}. Edit that one instead.`}
+ return ""}
 const remaining=(t,now)=>t.run?Math.max(0,Math.ceil((t.end-now)/1000)):t.left;
 export const viewOf=(st,now)=>({...buildView(st.me,st.shared,st.profile,st.date,now),...st.ui,timer:st.ui.timer&&{...st.ui.timer,left:remaining(st.ui.timer,now)}});
 const logView=me=>({log:Object.values(me.log||{}).map(e=>({k:e.type,d:e.date})),goals:me.logGoals||{}});
@@ -323,6 +337,7 @@ export function act(st,a){
  const yd=addDays(date,-1),yx=()=>(me.days||{})[yd]?dayOf(me,sh,P,yd,plan):null,ydOpen=x=>x?rows(x).filter(r=>counted(r)&&!away(x,r)&&!isDone(x,r)&&(!k||r.k===k)):[];
  const r=k!=null?R(k):null,dr=k!=null?def(k):null,L=logView(me),y=ui.ly;
  if(["lyear","lfilt","ladd","ledit","lx","ltype","lrate","ldin","lsave","ldel","lgo","lgset","lgstep","lgclr"].includes(a.a)&&!hasLog(P))return st;
+ if(/^cy/.test(a.a)&&!hasCycle(P))return st;
  switch(a.a){
  // the day
  case "tick":{if(!r||r.kind==="info"||r.kind==="count"||r.kind==="dogs")return st;const isL=r.kind==="list",IL=isL?LI(s,r):null;
@@ -363,7 +378,7 @@ export function act(st,a){
  case "addx":ui.addOpen=0;ui.addDraft="";break;
  case "adddraft":ui.addDraft=str(a.v,40);break;
  case "ydopen":ui.ydOpen=ui.ydOpen?0:1;break;
- case "go":Object.assign(ui,{view:k,rm:null,editing:null,ldraft:null,lgo:null});break;
+ case "go":Object.assign(ui,{view:k,rm:null,editing:null,ldraft:null,lgo:null,cydraft:null,cyerr:"",cyd:null,cym:null});break;
  case "habit":ui.habit=k;break;
  case "edit":ui.editing=ui.editing===k?null:k;ui.lerr="";break;
  case "lin":ui.lerr="";break;
@@ -444,6 +459,21 @@ export function act(st,a){
  case "lgstep":{const g=lgoal(L,y,k);if(!LK.includes(k)||!g)return st;const w0=won(L,y,k);me.logGoals[y][k]=clamp(g+sign(a.v),1,99);const L2=logView(me);
   if(!w0&&won(L2,y,k)){ui.lwin=k;say(`${nOf(lcnt(L2,y,k),k)} in ${y} · goal reached!`,1)}break}
  case "lgclr":{if(!LK.includes(k)||!lgoal(L,y,k))return st;delete me.logGoals[y][k];if(!Object.keys(me.logGoals[y]).length)delete me.logGoals[y];ui.lgo=null;say(`no ${LT[k][0]} goal for ${y}`,1);break}
+ // period tracker (feature "cycle")
+ case "cystart":{const d=a.v||today,p=map(map(me,"cycle"),"p"),err=cycleErr(p,null,{s:d},today);if(err){say(err);break}p[d]={};ui.cydraft=null;say(`period started ${d===today?"today":lbl(d)}`,1);break}
+ case "cyend":{const d=a.v||today,p=map(map(me,"cycle"),"p"),s0=Object.keys(p).filter(x=>x<=d).sort().pop();if(!s0)return st;const err=cycleErr(p,s0,{s:s0,e:d},today);if(err){say(err);break}p[s0]={e:d};say(`last day saved: ${d===today?"today":lbl(d)}`,1);break}
+ case "cyform":{const q=k&&((me.cycle||{}).p||{})[k];if(k&&!q)return st;ui.cydraft={id:k||null,rows:q?[{s:k,e:q.e||""}]:[...Array(a.v==="3"?3:1)].map(()=>({s:"",e:"",n:""}))};ui.cyerr="";break}
+ case "cyx":ui.cydraft=null;ui.cyerr="";break;
+ case "cyin":{const q=ui.cydraft&&ui.cydraft.rows[+a.i];if(!q||!["s","e","n"].includes(a.f))return st;q[a.f]=str(a.v,10);ui.cyerr="";break}
+ case "cysave":{const d0=ui.cydraft;if(!d0)return st;const p={...((me.cycle||{}).p||{})},L=d0.rows.map((q,i)=>({s:str(a["s"+i]??q.s,10),e:str(a["e"+i]??q.e,10),n:str(a["n"+i]??q.n,10)}));d0.rows=L;ui.cyerr="";
+  if(d0.id)delete p[d0.id];// the first form asks how many days it lasted, which is easier to remember than the last day; one still running has none yet
+  const full=L.filter(q=>q.s||q.e||q.n).map(q=>{const n=+q.n;if(!q.n||!isDate(q.s))return q;if(!Number.isInteger(n)||n<1||n>CYMAX)return {s:q.s,e:"",bad:1};const e=addDays(q.s,n-1);return {s:q.s,e:e>today?"":e}});if(!full.length)ui.cyerr="Pick at least one first day, or cancel to start from this month.";
+  for(const q of full){if(ui.cyerr)break;ui.cyerr=q.bad?"Days it lasted: a number from 1 to 15.":cycleErr(p,null,q,today);if(!ui.cyerr)p[q.s]=q.e?{e:q.e}:{}}
+  if(ui.cyerr)break;map(me,"cycle").p=p;ui.cydraft=null;ui.cyd=null;say(full.length>1?`${full.length} periods saved`:"period saved",1);break}
+ case "cydel":{const p=(me.cycle||{}).p||{};if(!p[k])return st;delete p[k];ui.cydraft=null;say("period deleted",1);break}
+ case "cypause":if((me.cycle||{}).pause)delete me.cycle.pause;else map(me,"cycle").pause=1;break;
+ case "cymonth":{const m=(ui.cym||today).slice(0,7)+"-01",v=sign(a.v)>0?addDays(m,32):addDays(m,-1);ui.cym=v.slice(0,7)+"-01";ui.cyd=null;break}
+ case "cyday":if(!isDate(a.v))return st;ui.cyd=ui.cyd===a.v?null:a.v;break;
  default:return st}
  sums(me,sh,P,today,touched);
  if(undo)ui.undo={me:diff(me,st.me),shared:diff(sh,st.shared||{}),fme:diff(st.me,me),fsh:diff(st.shared||{},sh)};

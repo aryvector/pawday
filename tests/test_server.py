@@ -393,6 +393,17 @@ class Store(ServerCase):
         self.assertEqual(self.bad({"me": {"log": {"e2": {**entry, "type": "film"}}}}).json(), {"error": "bad log"})
         self.assertEqual(self.bad({"me": {"logGoals": {"1999": {"book": 12}}}}).json(), {"error": "bad logGoals"})
 
+    def test_s53_cycle_shape_and_privacy(self):
+        """S53: period dates are checked (real dates, last day not before the first) and only reach their owner."""
+        good = {"p": {"2026-11-20": {"e": "2026-11-24"}, "2026-12-18": {}}, "pause": 1}
+        self.assertEqual(self.patch({"me": {"cycle": good}}, who="jill").status, 200)
+        self.assertEqual(self.state("jill")["me"]["cycle"], good)
+        self.assertNotIn("2026-11-20", json.dumps(self.state("leon")))
+        for p in ({"2026-13-01": {}}, {"2026-11-20": {"e": "2026-11-19"}}, {"x": {}}, {"2026-10-20": {"n": "a"}}, {"2026-10-20": 5}):
+            self.assertEqual(self.bad({"me": {"cycle": {"p": p}}}, who="jill").json(), {"error": "bad cycle"})
+        self.assertEqual(self.patch({"me": {"cycle": {"p": {"2026-11-20": None}}}}, who="jill").status, 200)
+        self.assertEqual(list(self.state("jill")["me"]["cycle"]["p"]), ["2026-12-18"])
+
     def test_s47_deep_nesting_is_400(self):
         """S47: a patch nested far deeper than any field is refused with 400, not a server error."""
         deep = b'{"me":{"days":{"2026-12-10":' + b'{"a":' * 3000 + b"1" + b"}" * 3000 + b"}}}"

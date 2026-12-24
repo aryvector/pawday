@@ -350,5 +350,6 @@ const edge = await launch();
 try { await SUITES[SUITE](); } catch (e) { fails++; console.log("FAIL " + (e.stack || e).toString().split("\n").slice(0, 3).join(" | ")); }
 check("no JS errors, console errors, dialogs or CSP violations", errors, []);
 console.log(fails ? `${fails} failed` : "all passed");
-try { await send("Browser.close"); } catch { edge.kill(); }
+// the browser may drop the connection before it answers, so do not wait for the answer alone
+try { await Promise.race([send("Browser.close"), sleep(3000)]); } catch { edge.kill(); }
 process.exit(fails ? 1 : 0);

@@ -1,7 +1,8 @@
 // pawday view "diary": the sticker diary with two kawaii cockapoos. Every character is original.
 // Lifted from the approved design sample by script, bound to the s of core.mjs. The interface is at the top of app.mjs.
 import {esc, safeUrl, linkLabel, hhmm, rows, counted, isDone, away, cnt, prog, left, LI, dayLbl, dayIso, yearStats,
-  ALL, DAYN, LK, LT, lyear, lcnt, lgoal, won, nOf, role, tOf, dayName, round1 as f, mmss, MON, MH, mIso, timerLen as flen, daysTxt, spanTxt, lvl} from "./core.mjs";
+  ALL, DAYN, LK, LT, lyear, lcnt, lgoal, won, nOf, role, tOf, dayName, round1 as f, mmss, MON, MH, mIso, timerLen as flen, daysTxt, spanTxt, lvl, addDays, weekday, lbl} from "./core.mjs";
+import {predict, periodsOf, trackRecord, notesOf} from "./cycle.mjs";
 
 /* ---------------- drawing helpers ---------------- */
 // scalloped ellipse: n curls around (cx,cy); b = how far each curl bulges; rot in degrees
@@ -153,7 +154,7 @@ const mnav=s=>`<span class="mnav"><button class="nb" data-a="day" data-v="${mIso
 
 /* ---------------- shared bits ---------------- */
 const liveP=s=>s.sync.live==="on"?`<span class="live on" id="sync" role="status"><i></i>live · in sync</span>`:`<span class="live off" id="sync" role="status"><i></i>${s.sync.live==="busy"?"server busy":"offline"}${s.sync.queue?` · ${s.sync.queue} change${s.sync.queue>1?"s":""} will sync`:""}</span>`;
-const MENU=s=>[["day","today"],["year","year"],...(s.hasLog?[["log","finished"]]:[]),["edit","edit plan"],["devices","my devices"]];
+const MENU=s=>[["day","today"],["year","year"],...(s.hasLog?[["log","finished"]]:[]),...(s.hasCycle?[["cycle","cycle"]]:[]),["edit","edit plan"],["devices","my devices"]];
 const topBar=(s,cur)=>`<header class="top"><p class="brand">${D1.logo}<span>${esc(s.name.toLowerCase())}<i>/</i>day</span></p>${liveP(s)}<nav class="menu" aria-label="${esc(s.name)}'s day">${MENU(s).map(([v,l])=>`<button class="mi" data-a="go" data-k="${v}"${cur===v?' aria-current="page"':""}>${l}</button>`).join("")}${s.profiles.length>1?`<button class="mi" data-a="switch">switch user</button>`:""}<button class="mi" data-a="theme" aria-pressed="${s.theme==="dark"}">night</button></nav></header>`;
 const CK=`<svg class="ck" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">${I.check}</svg>`;
 function ctl(s,r,i){
@@ -221,7 +222,7 @@ function dayView(s,nw){const p=prog(s),lf=left(s),{have,need}=cnt(s),R=rows(s),w
   <div class="types" role="group" aria-label="Kind of day"><span class="lab">${!s.isToday?"the day was":s.wkend?"weekend":"today is"}</span>${K.map(([v,l])=>`<button class="ty" data-a="type" data-k="${esc(v)}" aria-pressed="${s.type===v}">${esc(l)}</button>`).join("")}</div>
   <div class="planbox">${plan}</div></div>
  <div class="pg r"><span class="wt a" aria-hidden="true"></span><span class="wt b" aria-hidden="true"></span><div class="rgrid">
-  <section class="full moodc" aria-label="mood and energy">${mood}</section>
+  <section class="full moodc" aria-label="mood and energy">${mood}</section>${s.hasCycle?cycleLine(s):""}
   <section aria-label="streaks">${streaks}</section><section aria-label="wake time">${H("wake time")}<div class="wk">${D1.wake(s)}</div><p class="cap">last 14 days · average ${s.WAVG}${s.wakeGoal==null?"":" · goal "+hhmm(s.wakeGoal)} · taller = earlier</p></section>
   <section class="full" aria-label="one line about ${s.isToday?"today":"the day"}">${H("one line about "+(s.isToday?"today":"the day"))}<textarea class="note" data-a="note" maxlength="280" aria-label="one line about ${s.isToday?"today":"the day"}" placeholder="How did ${s.isToday?"today":"the day"} go?">${esc(s.note)}</textarea></section>
   <section class="full" aria-label="this week">${week}${sum}</section>
@@ -299,6 +300,52 @@ function logView(s){const y=s.ly,f=s.lf,inY=s.log.filter(e=>lyear(e)===y),L=inY.
  <div class="lg"><section class="lsum" aria-label="counts and goals for ${y}"><span class="wt b" aria-hidden="true"></span>${H(y+" so far")}${LK.map(k=>ltRow(s,y,k,1)).join("")}<p class="cap">Goals are optional, one per type for each year.</p></section>
  <div class="lmain"><div class="lbar"><div class="chips" role="group" aria-label="show">${[["all","all"],["book","books"],["project","projects"]].map(([k,l])=>`<button data-a="lfilt" data-k="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><button class="btn pri" data-a="ladd">${ic("plus")}add one</button></div>
  ${dr&&!dr.id?lform(s):""}${L.length?`<ul class="llist" aria-label="finished in ${y}, newest first">${L.map((e,i)=>dr&&dr.id===e.id?`<li class="le open">${lform(s)}</li>`:lrow(e,i)).join("")}</ul>`:empty()}</div></div></div>`}
+/* ---------------- period tracker (feature "cycle"): the model is cycle.mjs, this only shows it ---------------- */
+const cdate=d=>`${DAYN[weekday(d)]} ${ldate(d)}`,crange=(a,b)=>a===b?ldate(a):a.slice(0,7)===b.slice(0,7)?`${+a.slice(8)}–${ldate(b)}`:`${ldate(a)} – ${ldate(b)}`,pct=x=>x>0&&x<.01?"under 1%":Math.round(100*x)+"%";
+const CDROP=`<svg class="cdrop" viewBox="0 0 24 24" aria-hidden="true">${DROP}</svg>`;
+// [headline, detail] for today
+function cycleNow(s){const p=s.cycle.pause?null:predict(s.cycle,s.today),L=periodsOf(s.cycle);
+ if(!L.length)return ["Your cycle","Add the last 2 or 3 months for a good first forecast, or just start with this month."];
+ if(!p)return ["Forecast is paused","You can still log periods."];
+ if(p.stale)return ["No forecast right now",`Your last logged period started ${p.day-1} days ago. Log the latest one to start again.`];
+ const n=p.next[0],r=`likely ${crange(n.lo,n.hi)}`;
+ if(p.open)return [`Period, day ${p.day}`,`Yours usually last about ${nOf2(p.bleed,"day")}.`];
+ if(p.late>0)return [`${nOf2(p.late,"day")} later than usual`,"It could start any day. If it came and you forgot, add it below."];
+ if(p.until<=1)return ["Could start any day now",r];
+ const fe=p.chance(s.today).fertile;return [`About ${p.until} days to go`,r+(fe>=.5?" · probably a fertile day today":fe>=.2?" · possibly a fertile day today":"")]}
+const cycleLine=s=>{const [h,d]=cycleNow(s);return `<section class="full cyline" aria-label="cycle">${CDROP}<p><b>${esc(h)}</b><span>${esc(d)}</span></p><button class="btn sm" data-a="go" data-k="cycle">open</button></section>`};
+function cycleForm(s){const d=s.cydraft,many=d.rows.length>1;
+ return `<form class="addf cyf" data-f="cysave" aria-label="${d.id?"edit this period":"add past periods"}"><p class="gl" style="margin:0">${d.id?"edit":many?"your last periods":"add a period"}</p>
+ ${many?`<p class="cap" style="margin:0">The last 2 or 3 months make the first forecast much better. Everything here is optional: rough dates are fine, and you can leave rows empty.</p>`:""}
+ ${d.rows.map((q,i)=>`<div class="cyr"><label>${many?["latest: ","one before: ","before that: "][i]||"":""}first day<input type="date" name="s${i}" data-a="cyin" data-i="${i}" data-f="s" max="${s.today}" value="${esc(q.s)}"${many?"":" required"}></label>${many?`<label><span>days it lasted <small>(optional)</small></span><input type="number" inputmode="numeric" name="n${i}" data-a="cyin" data-i="${i}" data-f="n" min="1" max="15" value="${esc(q.n)}"></label>`:`<label><span>last day <small>(optional)</small></span><input type="date" name="e${i}" data-a="cyin" data-i="${i}" data-f="e" max="${s.today}" value="${esc(q.e)}"></label>`}</div>`).join("")}
+ ${s.cyerr?`<p class="err" role="alert">${esc(s.cyerr)}</p>`:""}
+ <div class="btns"><button class="btn pri" type="submit">${ic("check")}save</button><button class="btn" type="button" data-a="cyx">${many?"skip, start from this month":"cancel"}</button>${d.id?`<button class="btn dng" type="button" data-a="cydel" data-k="${esc(d.id)}" style="margin-left:auto">${ic("trash")}delete</button>`:""}</div></form>`}
+function cycleMonth(s,p,L){const m=(s.cym||s.today).slice(0,8)+"01",y=+m.slice(0,4),mo=+m.slice(5,7),n=new Date(Date.UTC(y,mo,0)).getUTCDate();
+ const logged=d=>L.find((x,i)=>d>=x.s&&(x.e?d<=x.e:d===x.s||p&&p.open&&i===L.length-1&&d<=s.today)),ovd=p?p.ovs.map(o=>o.day):[];
+ const cells=[...Array(n)].map((_,i)=>{const d=m.slice(0,8)+String(i+1).padStart(2,"0"),on=logged(d),c=p&&d>=L[L.length-1].s?p.chance(d):{bleed:0,fertile:0,ov:0},b=on||d<s.today?0:c.bleed,fe=on?0:c.fertile,ov=ovd.includes(d)&&!on;
+  const say=[on?"period":"",b>=.05?`period ${pct(b)} likely`:"",fe>=.1?`fertile ${pct(fe)} likely`:"",ov?"best guess for ovulation":""].filter(Boolean).join(", ");
+  return `<button class="cd${on?" on":b>=.05?" may":""}${d===s.today?" today":""}${s.cyd===d?" sel":""}" data-a="cyday" data-v="${d}" aria-pressed="${s.cyd===d}" aria-label="${cdate(d)}${say?": "+say:""}" style="--b:${Math.round(100*Math.min(1,b*1.1))}%;--fe:${fe>=.1?Math.min(1,.25+fe).toFixed(2):0}"><span>${i+1}</span>${ov?`<i class="ov" aria-hidden="true"></i>`:fe>=.1?`<i class="fe" aria-hidden="true"></i>`:""}</button>`}).join("");
+ const q=s.cyd,on=q&&logged(q),c=q&&p&&q>=L[L.length-1].s?p.chance(q):null,last=L[L.length-1];
+ const sel=q?`<div class="cysel"><p><b>${cdate(q)}</b>${on?"A logged period day.":c?`Period ${pct(c.bleed)} · fertile ${pct(c.fertile)} · ovulation ${pct(c.ov)}`:"Nothing logged on this day."}</p>${q<=s.today?`<div class="btns">${on?`<button class="btn sm" data-a="cyform" data-k="${on.s}">${ic("pen")}edit this period</button>`:`<button class="btn sm" data-a="cystart" data-v="${q}">period started here</button>`}${last&&!last.e&&q>=last.s?`<button class="btn sm" data-a="cyend" data-v="${q}">this was the last day</button>`:""}</div>`:""}</div>`:`<p class="cap">Tap a day to see its chances or to log it.</p>`;
+ return `<div class="mh">${H(MON[mo-1]+" "+y)}<span class="mnav"><button class="nb" data-a="cymonth" data-v="-1" aria-label="previous month">${ic("chevL")}</button><button class="nb" data-a="cymonth" data-v="1" aria-label="next month">${ic("chevR")}</button></span></div>
+ <div class="month cym">${MH.map(x=>`<span class="h" aria-hidden="true">${x}</span>`).join("")}${"<span></span>".repeat(weekday(m))}${cells}</div>
+ <p class="cyleg" aria-hidden="true"><span><i class="k on"></i>logged</span><span><i class="k may"></i>likely period, darker is likelier</span><span><i class="k fe"></i>fertile</span><span><i class="k ov"></i>ovulation, best guess</span></p>${sel}`}
+const CNOTE={gap:x=>`${x.n} days between ${ldate(x.s)} and ${ldate(x.e)}. Did you forget to log one in between? The forecast already allows for it.`,
+ short:()=>"Most of your cycles are under 24 days. That is shorter than usual, so it is worth mentioning to a doctor.",
+ long:()=>"Most of your cycles are over 38 days. That is longer than usual, so it is worth mentioning to a doctor.",
+ heavy:()=>"A recent period lasted more than 8 days. If that keeps happening, it is worth mentioning to a doctor.",
+ none:x=>`No period logged for ${x.n} days. If you didn't just forget to log it, it is worth seeing a doctor.`};
+function cycleView(s){const L=periodsOf(s.cycle),p=s.cycle.pause?null:predict(s.cycle,s.today),[h,d]=cycleNow(s),last=L[L.length-1],[hit,of]=p?trackRecord(s.cycle):[0,0],N=notesOf(s.cycle,s.today),dr=s.cydraft;
+ const acts=`<div class="btns">${!last||last.s<=addDays(s.today,-10)?`<button class="btn pri" data-a="cystart">${CDROP}it started today</button>`:""}${last&&!last.e&&last.s>addDays(s.today,-15)?`<button class="btn pri" data-a="cyend">today is the last day</button>`:""}<button class="btn" data-a="cyform"${L.length?"":' data-v="3"'}>${ic("plus")}add past ${L.length?"period":"periods"}</button></div>`;
+ return `${topBar(s,"cycle")}<div class="pg one" style="margin-top:14px"><span class="wt c" aria-hidden="true"></span>
+ <div class="cyhead"><span class="big" aria-hidden="true">${CDROP}</span><div><h3 class="hi sm" style="margin:0">${esc(h)}</h3><p>${esc(d)}</p></div></div>${acts}${dr&&!dr.id?cycleForm(s):""}
+ <div class="cyg"><section aria-label="calendar">${cycleMonth(s,p,L)}</section>
+ <div class="cyside">${p&&!p.stale?`<section aria-label="coming up">${H("coming up")}<ol class="cyn">${p.next.map((n,i)=>`<li><b>${cdate(n.mid)}</b><span>most likely ${crange(n.lo,n.hi)}</span>${p.ovs[i].day<s.today?"":`<small>fertile around ${crange(p.ovs[i].from,p.ovs[i].day)} · ovulation near ${ldate(p.ovs[i].day)}</small>`}</li>`).join("")}</ol>
+ <p class="cap">The real start lands inside the range about 8 times in 10. Fertile days and ovulation are a guess from dates only: <b>not birth control</b>.</p></section>`:""}
+ ${p?`<section aria-label="your pattern">${H("your pattern")}<dl class="kv"><div><dt>usual cycle</dt><dd>${p.cycles?`about ${p.usual} days`:"not known yet"}</dd></div><div><dt>usual period</dt><dd>about ${nOf2(p.bleed,"day")}</dd></div><div><dt>changes by</dt><dd>${p.cycles<2?"not known yet":p.spread<2?"very little":p.spread<4?"a few days":"a lot, so the ranges are wide"}</dd></div>${of>=2?`<div><dt>past forecasts</dt><dd>${hit} of ${of} in range</dd></div>`:""}</dl>${p.cycles<3?`<p class="cap">Based on ${nOf2(p.n,"period")}. More past dates make it sharper.</p>`:""}</section>`:""}
+ ${N.length?`<section aria-label="worth a look">${H("worth a look")}<ul class="cynotes">${N.map(x=>`<li>${esc(CNOTE[x.k](x))}</li>`).join("")}</ul></section>`:""}
+ ${L.length?`<section aria-label="logged periods">${H("logged")}<ul class="cyl">${[...L].reverse().slice(0,24).map(x=>dr&&dr.id===x.s?`<li class="open">${cycleForm(s)}</li>`:`<li><span><b>${crange(x.s,x.e||x.s)}</b> ${x.s.slice(0,4)}<small>${[x.n?nOf2(x.n,"day"):"no last day",x.gap?`next one ${x.gap} days later`:""].filter(Boolean).join(" · ")}</small></span><button class="ib" data-a="cyform" data-k="${x.s}" aria-label="edit the period of ${ldate(x.s)}"><span class="pen">${ic("pen")}</span></button></li>`).join("")}</ul></section>
+ <p class="cap">Only phones paired as you show this page. It is not in the CSV; the backup file does include it. <button class="lk" data-a="cypause">${s.cycle.pause?"resume the forecast":"pause the forecast"}</button></p>`:""}</div></div></div>`}
 /* ---------------- 6 · edit plan: one line per row, one editor at a time ---------------- */
 const KT=[["tick","tick","tick"],["list","list","list"],["count","counter","count"],["timed","timed","timer"],["opt","optional","opt"],["info","no tick","info"]];
 const KTD=[...KT,["dogs","dog paws","paw"]]; // the shared dogs row: offered only on a row that is one
@@ -382,7 +429,7 @@ const reduce=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function render(s,nw){const v=s.view;
  PRIV=(s.stickers||[]).map((x,i)=>({id:"p"+i,src:x.url,c:x.c}));
  if(v==="day")s.lastP=last&&last.date===s.date?last.p:null;
- const body=v==="year"?yearView(s):v==="log"&&s.hasLog?logView(s):v==="edit"?editView(s,nw):v==="devices"?devView(s):v==="pick"?pickView(s):v==="unpaired"?unpairedView(s):v==="pair"?pairView(s):dayView(s,nw);
+ const body=v==="year"?yearView(s):v==="log"&&s.hasLog?logView(s):v==="cycle"&&s.hasCycle?cycleView(s):v==="edit"?editView(s,nw):v==="devices"?devView(s):v==="pick"?pickView(s):v==="unpaired"?unpairedView(s):v==="pair"?pairView(s):dayView(s,nw);
  return DEFS+`<div class="frame"><div class="d1 app"><div class="scr">${s.update?UPD:""}${body}</div>${v==="day"?timerV(s)+restoreV(s):""}${toastV(s)}</div></div>`}
 export function afterPaint(root,s,prev){
  // the dogs walk from where they were to the new spot

@@ -172,6 +172,8 @@ ENTRY = obj({"title": lambda v: is_str(v, 80) and v.strip() != "", "type": lambd
 GOALS = lambda d: isinstance(d, dict) and len(d) <= 100 and all(  # noqa: E731
     isinstance(k, str) and re.fullmatch(r"20\d\d", k) and obj({"book": num(1, 99), "project": num(1, 99)})(v)
     for k, v in d.items())
+CYCLE = obj({"pause": is_flag, "p": lambda d: isinstance(d, dict) and len(d) <= 600 and all(  # {first day: {e: last day}}
+    is_date(k) and obj({"e": is_date})(v) and v.get("e", k) >= k for k, v in d.items())})
 
 
 def spec_for(name):
@@ -181,7 +183,7 @@ def spec_for(name):
     if name == "shared":
         return {**base, "days": by_date(SHARED_DAY)}, ("rows", "days")
     spec = {**base, "order": arr(is_key, 200, unique=True), "prefs": PREFS, "days": by_date(DAY), "log": kmap(ENTRY, 2000),
-            "logGoals": GOALS}
+            "logGoals": GOALS, "cycle": CYCLE}
     return spec, ("rows", "order", "prefs", "days")
 
 
@@ -230,7 +232,7 @@ def load_config():
         need(isinstance(p, dict) and is_str(p.get("name"), 30) and p["name"], u + ".name")
         need(p.get("style") in ("sheet", "diary"), u + ".style")
         need(isinstance(p.get("accent"), str) and re.fullmatch(r"#[0-9a-f]{6}", p["accent"]), u + ".accent")
-        need(arr(lambda f: f in ("log", "stickers"), 2, unique=True)(p.get("features")), u + ".features")
+        need(arr(lambda f: f in ("log", "stickers", "cycle"), 3, unique=True)(p.get("features")), u + ".features")
         need(arr(obj({"id": is_key, "label": text(30)}, ("id", "label")), 10)(p.get("dayTypes", [])),
              u + ".dayTypes")
         p.setdefault("stickers", [])
@@ -339,7 +341,7 @@ def apply_patch(user, patch):
     need(isinstance(patch, dict) and patch and set(patch) <= {"me", "shared"}, "patch")
     with LOCK:
         ready = []
-        for part, name, fields in (("me", user, {"rows", "order", "prefs", "days", "log", "logGoals"}),
+        for part, name, fields in (("me", user, {"rows", "order", "prefs", "days", "log", "logGoals", "cycle"}),
                                    ("shared", "shared", {"rows", "days"})):
             if part in patch:
                 need(isinstance(patch[part], dict) and set(patch[part]) <= fields, part)

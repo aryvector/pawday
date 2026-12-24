@@ -793,3 +793,44 @@ test("C66 show from / until: a row is on only inside its dates, streaks skip the
  assert.equal(V(w).streakL.find(x=>x[0]==="Wake up")[1],2);
  const c=C.cleanRow({l:"x",start:"2027-01-04",end:"soon"});assert.equal(c.start,"2027-01-04");assert.equal(c.end,undefined);
 });
+
+/* ---------------- period tracker ---------------- */
+const CY=await import("../static/cycle.mjs"),CP={...B,features:["log","cycle"]};
+const cyc=(...d)=>({p:Object.fromEntries(d.map(x=>Array.isArray(x)?[x[0],{e:x[1]}]:[x,{}]))}),dd=(a,b)=>(Date.parse(b)-Date.parse(a))/864e5;
+test("C67 cycle forecast: three dates give a sane next period, ovulation about two weeks before it, wider ranges further out",()=>{
+ const p=CY.predict(cyc("2026-10-20","2026-11-18","2026-12-20"),"2026-12-24"),w=p.next.map(n=>dd(n.lo,n.hi));
+ assert.ok(Math.abs(dd("2026-12-20",p.next[0].mid)-30)<=1,p.next[0].mid);assert.ok(w[0]<w[1]&&w[1]<w[2],String(w));
+ for(const n of p.next)assert.ok(n.lo<=n.mid&&n.mid<=n.hi);
+ const o=dd(p.ovs[0].day,p.next[0].mid);assert.ok(o>=12&&o<=16,"ovulation "+o);assert.equal(dd(p.ovs[0].from,p.ovs[0].day),5);
+ for(let i=0;i<120;i++){const c=p.chance(C.addDays("2026-12-20",i));for(const v of Object.values(c))assert.ok(v>=0&&v<=1)}});
+test("C68 cycle forecast: a forgotten entry hardly moves it, irregular cycles widen it, a late period moves it on",()=>{
+ const T="2026-06-01",mk2=(...g)=>{let d=T;const L=[];for(const x of g.reverse()){d=C.addDays(d,-x);L.unshift(d)}return cyc(...L,T)},f=(c,t=T)=>CY.predict(c,t);
+ const a=f(mk2(28,29,28,29)),b=f(mk2(28,57,29));assert.ok(Math.abs(dd(a.next[0].mid,b.next[0].mid))<=2);
+ const irr=f(mk2(24,38,27,41));assert.ok(dd(irr.next[0].lo,irr.next[0].hi)>dd(a.next[0].lo,a.next[0].hi)+3);
+ const day=C.addDays(T,35),l=f(mk2(28,29,28,29),day);assert.ok(l.next[0].lo>=day&&l.late>=5,JSON.stringify(l.next[0])+l.late);
+ assert.equal(f(mk2(28,29),C.addDays(T,150)).stale,true);assert.equal(CY.predict({},T),null);assert.equal(f(cyc(T)).cycles,0)});
+test("C69 cycle notes: a gap that looks like a missed entry, and the FIGO limits",()=>{
+ assert.deepEqual(CY.notesOf(cyc("2026-01-01","2026-01-29","2026-02-26","2026-04-23"),"2026-04-25").map(x=>x.k),["gap"]);
+ assert.deepEqual(CY.notesOf(cyc("2026-01-01","2026-01-22","2026-02-12",["2026-03-05","2026-03-14"]),"2026-03-15").map(x=>x.k),["short","heavy"]);
+ assert.deepEqual(CY.notesOf(cyc("2026-01-01","2026-01-29"),"2026-02-01"),[])});
+test("C70 cycle actions: log, end, edit, refuse bad dates, delete with undo; only with the feature",()=>{
+ let st=mk({profile:CP});const t=st.today,go=(a,x={})=>st=C.act(st,{a,...x}),P=()=>(st.me.cycle||{}).p||{},ago=n=>C.addDays(t,-n);
+ go("cystart");assert.deepEqual(P(),{[t]:{}});go("cystart",{v:ago(4)});assert.deepEqual(P(),{[t]:{}});assert.match(st.ui.toast.m,/Too close/);
+ go("cyend");assert.deepEqual(P(),{[t]:{e:t}});
+ go("cyform",{v:"3"});assert.equal(st.ui.cydraft.rows.length,3);go("cysave",{s0:ago(29),e0:ago(25),s1:ago(58),e1:"",s2:"",e2:""});
+ assert.deepEqual(P(),{[t]:{e:t},[ago(29)]:{e:ago(25)},[ago(58)]:{}});
+ go("cyform");for(const [x,re] of [[{s0:C.addDays(t,1)},/still to come/],[{s0:ago(90),e0:ago(95)},/before the first/],[{s0:ago(90),e0:ago(60)},/More than/],[{s0:ago(31)},/Too close/],[{s0:""},/at least one/],[{s0:"nope"},/first day/]]){go("cysave",{e0:"",...x});assert.match(st.ui.cyerr,re)}
+ assert.equal(Object.keys(P()).length,3);go("cyx");go("cyform",{k:ago(58)});go("cysave",{s0:ago(57),e0:""});assert.ok(P()[ago(57)]&&!P()[ago(58)]);
+ go("cydel",{k:ago(57)});assert.equal(Object.keys(P()).length,2);go("undo");assert.equal(Object.keys(P()).length,3);
+ // the first form: how many days it lasted, every row optional
+ st=mk({profile:CP});go("cyform",{v:"3"});go("cysave",{s0:ago(30),n0:"5",s1:ago(59),n1:"",s2:"",n2:""});assert.deepEqual(P(),{[ago(30)]:{e:ago(26)},[ago(59)]:{}});
+ st=mk({profile:CP});go("cyform",{v:"3"});go("cysave",{s0:ago(2),n0:"6"});assert.deepEqual(P(),{[ago(2)]:{}},"still running: no last day yet");
+ for(const n of ["0","20","x","2.5"]){st=mk({profile:CP});go("cyform",{v:"3"});go("cysave",{s0:ago(40),n0:n});assert.match(st.ui.cyerr,/1 to 15|More than/,n);assert.deepEqual(P(),{})}
+ go("cyx");go("cystart");assert.equal(CY.predict(st.me.cycle,t).next.length,3,"starting with this month alone still forecasts");
+ const off=mk({profile:B});assert.equal(C.act(off,{a:"cystart"}),off)});
+test("C71 cycle data: in the backup, checked on restore, never in the CSV",()=>{
+ const st=mk({profile:CP});st.me.cycle=cyc(["2026-01-05","2026-01-09"],"2026-02-02");
+ assert.ok(!/cycle|period|2026-01-05/.test(C.csvOf(V(st)).split("\n")[0]));assert.equal(C.csvOf(V(st)),C.csvOf(V({...st,me:{...st.me,cycle:undefined}})));
+ const o=JSON.parse(JSON.stringify(C.backupOf(st.me,"now")));assert.deepEqual(C.sanitiseBackup(o,CP).doc.cycle,st.me.cycle);
+ o.cycle={pause:"x",p:{"2026-01-05":{e:"2025-01-01",z:1},bad:{},"2026-03-01":7}};assert.deepEqual(C.sanitiseBackup(o,CP).doc.cycle,{pause:1,p:{"2026-01-05":{}}});
+ assert.equal(C.sanitiseBackup(o,B).doc.cycle,undefined)});

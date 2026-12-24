@@ -14,7 +14,7 @@
 // <html> carries data-style="sheet|diary" and data-theme="dark|light".
 //
 // s.view  gate screens, no person open: "unpaired" | "pair" | "pick". Only the fields marked [gate] exist there.
-//         a person is open: "day" | "year" | "edit" | "devices" | "log" (log only with feature "log"). s is core viewOf()
+//         a person is open: "day" | "year" | "edit" | "devices" | "log" | "cycle" (log and cycle only with that feature). s is core viewOf()
 //         (fields at the top of core.mjs; UI state such as s.menu, s.timer, s.restore, s.rm, s.toast is flat on s, see core UI0)
 //         plus the fields below.
 // Fields app.mjs adds:
@@ -349,7 +349,7 @@ function dispatch(a, input = false) {
   const next = act(st, {...a, now: Date.now()});
   if (next === st) return;
   acted = 1;
-  const ui = u => JSON.stringify({...u, addDraft: 0, ldraft: 0});
+  const ui = u => JSON.stringify({...u, addDraft: 0, ldraft: 0, cydraft: 0});
   commit(next, !input || ui(st.ui) !== ui(next.ui));
 }
 
@@ -527,7 +527,7 @@ root.addEventListener("pointerdown", e => {
 });
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !st) return;
-  const u = st.ui, close = u.restore ? {a: "rstx"} : u.rm ? {a: "rmx"} : u.menu ? {a: "menu", k: u.menu} : u.ldraft ? {a: "lx"}
+  const u = st.ui, close = u.restore ? {a: "rstx"} : u.rm ? {a: "rmx"} : u.menu ? {a: "menu", k: u.menu} : u.ldraft ? {a: "lx"} : u.cydraft ? {a: "cyx"}
     : u.lgo ? {a: "lgo", k: u.lgo} : u.nopen ? {a: "notes", k: u.nopen} : u.ydOpen ? {a: "ydopen"} : u.addOpen ? {a: "addx"}
     : u.editing ? {a: "edit", k: u.editing} : u.timer && !u.timer.run ? {a: "tclose"} : null;
   if (close) { e.preventDefault(); dispatch(close); }

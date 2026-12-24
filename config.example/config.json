@@ -26,7 +26,7 @@
       "name": "Jill",
       "style": "diary",
       "accent": "#ff8fb1",
-      "features": ["log", "stickers"],
+      "features": ["log", "stickers", "cycle"],
       "dayTypes": [
         {"id": "home", "label": "Home day"},
         {"id": "office", "label": "Office day"}
