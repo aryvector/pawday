@@ -1,7 +1,9 @@
 // node --test tests/test_core.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import {existsSync} from "node:fs";
 import * as C from "../static/core.mjs";
+import * as L from "../static/album.mjs";
 const {act,applyPatch,diff,viewOf,UI0,addDays} = C;
 
 /* ---------------- fixtures: made-up people and plans ---------------- */
@@ -834,3 +836,33 @@ test("C71 cycle data: in the backup, checked on restore, never in the CSV",()=>{
  const o=JSON.parse(JSON.stringify(C.backupOf(st.me,"now")));assert.deepEqual(C.sanitiseBackup(o,CP).doc.cycle,st.me.cycle);
  o.cycle={pause:"x",p:{"2026-01-05":{e:"2025-01-01",z:1},bad:{},"2026-03-01":7}};assert.deepEqual(C.sanitiseBackup(o,CP).doc.cycle,{pause:1,p:{"2026-01-05":{}}});
  assert.equal(C.sanitiseBackup(o,B).doc.cycle,undefined)});
+
+/* ---------------- sticker game ---------------- */
+const IDS=Array.from({length:22},(_,i)=>"abcdef"+String(i).padStart(2,"0")),SP={...B,features:["log","cycle","stickers"],stickerIds:IDS};
+const SR={a:row("Wake up"),b:row("Tea"),c:row("Read",{kind:"timed",min:5}),d:row("Bed")};
+// n good days in a row that end `gap` days before today
+const sk=(n,gap=0,more={})=>{const days={...more};for(let i=0;i<n;i++)days[addDays(T0,-i-gap)]={ticks:{a:1,b:1}};return mk({profile:SP,shared:{v:1,rev:1,rows:{},days:{}},me:{v:1,rev:1,rows:structuredClone(SR),order:Object.keys(SR),prefs:{},days}})};
+const stats=st=>C.statsOf(st.me,st.shared,st.profile,T0),open=(st,id)=>L.isOpen(L.catalog(SP).by.get(id),stats(st),(st.me.album||{}).got);
+test("C72 the catalogue: 100 picture stickers and 98 originals, all ids unique, every original has its file",()=>{
+ const {list}=L.catalog(SP);assert.equal(new Set(list.map(x=>x.id)).size,198);assert.equal(list.filter(x=>x.set==="mine").length,100);
+ const own=list.filter(x=>x.src);assert.equal(own.length,98);for(const x of own)assert.ok(existsSync(new URL("../"+x.src,import.meta.url)),x.src);
+ assert.equal(L.catalog(B).list.length,98);for(const x of list)assert.ok(L.ruleTxt(x)&&!/undefined|NaN/.test(L.ruleTxt(x)),x.id)});
+test("C73 streak: half a day counts, an open today does not break it, a missed day does, a day with nothing due is skipped",()=>{
+ assert.equal(stats(sk(5)).streak,5);assert.equal(stats(sk(5,1)).streak,5);assert.equal(stats(sk(5,2)).streak,0);
+ const one=sk(3);one.me.days[addDays(T0,-1)]={ticks:{a:1}};assert.equal(stats(one).streak,1);
+ one.me={...one.me,cycle:{p:{[addDays(T0,-2)]:{}}}};assert.equal(stats(one).streak,3,"one tick is enough on a period day");
+ const wk=sk(0);for(const r of Object.values(wk.me.rows))r.days=[0,1,2,3,4];for(const d of ["2026-12-03","2026-12-04","2026-12-07","2026-12-08","2026-12-09"])wk.me.days[d]={ticks:{a:1,b:1}};assert.equal(stats(wk).streak,5)});
+test("C74 a broken streak locks its stickers again, earned ones stay",()=>{
+ let st=sk(5,1);assert.ok(open(st,"p-abcdef00-glitter"));st=run(st,{a:"tick",k:"a"},{a:"tick",k:"b"});
+ const got=st.me.album.got;assert.ok(got["p-abcdef02-holo"]);assert.ok(!Object.keys(got).some(i=>L.isStreak(L.catalog(SP).by.get(i))));
+ const late={...st,me:{...st.me,days:{}}};assert.ok(!open(late,"p-abcdef00-glitter"));assert.ok(open(late,"p-abcdef02-holo"));assert.ok(open(late,"mochi-happy"))});
+test("C75 only an open sticker goes on a row or a page; a page holds 40; places stay on the page",()=>{
+ let st=run(sk(1),{a:"stset",k:"a",v:"mochi-fancy"},{a:"pgadd",v:"mochi-fancy"});assert.equal(st.me.rows.a.st,undefined);assert.equal(st.me.album,undefined);
+ st=run(st,{a:"stset",k:"a",v:"mochi-happy"});assert.equal(st.me.rows.a.st,"mochi-happy");st=run(st,{a:"stset",k:"a",v:""});assert.ok(!("st" in st.me.rows.a));
+ for(let i=0;i<41;i++)st=run(st,{a:"pgadd",v:"pip-happy"});const pg=()=>st.me.album.pages[T0.slice(0,7)];assert.equal(Object.keys(pg()).length,40);
+ const i=Object.keys(pg())[0];st=run(st,{a:"pgmove",i,x:-50,y:2000});assert.deepEqual([pg()[i].x,pg()[i].y],[0,1000]);
+ const same=mk({profile:B});assert.equal(run(same,{a:"pgadd",v:"pip-happy"}),same)});
+test("C76 the album is in the backup and checked on restore",()=>{
+ const st=run(sk(3),{a:"pgadd",v:"pip-happy"}),o=JSON.parse(JSON.stringify(C.backupOf(st.me,"now")));assert.deepEqual(C.sanitiseBackup(o,SP).doc.album.pages,st.me.album.pages);
+ o.album={got:{a:"x",b:"2026-01-01"},pages:{bad:{},"2026-01":{q:{s:"tofu-happy",x:9e9,html:"<b>"},w:5}}};
+ assert.deepEqual(C.sanitiseBackup(o,SP).doc.album,{got:{b:"2026-01-01"},pages:{"2026-01":{q:{s:"tofu-happy",x:1000,y:500,r:0,z:100,o:0}}}})});

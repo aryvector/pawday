@@ -2,6 +2,7 @@
 // Lifted from the approved design sample by script, bound to the s of core.mjs. The interface is at the top of app.mjs.
 import {esc, safeUrl, linkLabel, hhmm, rows, counted, isDone, away, cnt, prog, left, LI, dayLbl, dayIso, yearStats,
   ALL, DAYN, LK, LT, lyear, lcnt, lgoal, won, nOf, role, tOf, dayName, round1 as f, mmss, MON, MH, mIso, timerLen as flen, daysTxt, spanTxt, lvl, addDays, weekday, lbl} from "./core.mjs";
+import {catalog, isOpen, isStreak, ruleTxt} from "./album.mjs";
 import {predict, periodsOf, trackRecord, notesOf} from "./cycle.mjs";
 
 /* ---------------- drawing helpers ---------------- */
@@ -127,7 +128,11 @@ const ENERGY=["very low","low","okay","good","full"];
 const PST={}; // id -> "ok" | "miss"
 const pst=(id,cls="st")=>{const x=stk(id),q=PST[x.src];return `<span class="pst ${cls}${q==="ok"?" ok":""}" aria-hidden="true"><svg class="ysf" viewBox="-36 -36 72 72" overflow="visible">${YS_FRAME}</svg>${q==="miss"?"":`<span class="pc" style="--x:${+x.c[0]}%;--y:${+x.c[1]}%;--z:${+x.c[2]}"><img src="${esc(x.src)}" alt="" data-pid="${esc(x.src)}"></span>`}</span>`};
 const stArt=(id,cls="st")=>stk(id).src?pst(id,cls):sticker(id,cls);
-const rowSt=(r,i)=>PRIV.length?PRIV[i%PRIV.length].id:(r.st||"heart");
+const rowSt=(r,i)=>PRIV.length?PRIV[i%PRIV.length].id:(CH[r.st]?r.st:"heart");
+// a row shows the sticker chosen for it while that one is open, else its usual one
+const openIt=(s,x)=>isOpen(x,s.stats,s.album.got);
+const rowArt=(s,r,i)=>{const x=s.hasStickers&&r.st&&catalog(s).by.get(r.st);return x&&openIt(s,x)?catArt(x):stArt(rowSt(r,i))};
+const catArt=(x,cls="st")=>x.src?`<span class="og ${cls}" aria-hidden="true"><img src="${x.src}" alt="" draggable="false"></span>`:x.fin?`<span class="pe f-${x.fin} ${cls}" aria-hidden="true">${pst("p"+x.pic,"x")}</span>`:pst("p"+x.pic,cls);
 // a picture that loaded hides its dashed frame; one that failed keeps it (the CSP allows no inline handlers)
 document.addEventListener("load",e=>{const u=e.target.dataset&&e.target.dataset.pid,p=u&&e.target.closest(".pst");if(u){PST[u]="ok";if(p)p.classList.add("ok")}},true);
 document.addEventListener("error",e=>{const u=e.target.dataset&&e.target.dataset.pid;if(u){PST[u]="miss";e.target.remove()}},true);
@@ -154,7 +159,7 @@ const mnav=s=>`<span class="mnav"><button class="nb" data-a="day" data-v="${mIso
 
 /* ---------------- shared bits ---------------- */
 const liveP=s=>s.sync.live==="on"?`<span class="live on" id="sync" role="status"><i></i>live · in sync</span>`:`<span class="live off" id="sync" role="status"><i></i>${s.sync.live==="busy"?"server busy":"offline"}${s.sync.queue?` · ${s.sync.queue} change${s.sync.queue>1?"s":""} will sync`:""}</span>`;
-const MENU=s=>[["day","today"],["year","year"],...(s.hasLog?[["log","finished"]]:[]),...(s.hasCycle?[["cycle","cycle"]]:[]),["edit","edit plan"],["devices","my devices"]];
+const MENU=s=>[["day","today"],["year","year"],...(s.hasLog?[["log","finished"]]:[]),...(s.hasStickers?[["stickers","stickers"]]:[]),...(s.hasCycle?[["cycle","cycle"]]:[]),["edit","edit plan"],["devices","my devices"]];
 const topBar=(s,cur)=>`<header class="top"><p class="brand">${D1.logo}<span>${esc(s.name.toLowerCase())}<i>/</i>day</span></p>${liveP(s)}<nav class="menu" aria-label="${esc(s.name)}'s day">${MENU(s).map(([v,l])=>`<button class="mi" data-a="go" data-k="${v}"${cur===v?' aria-current="page"':""}>${l}</button>`).join("")}${s.profiles.length>1?`<button class="mi" data-a="switch">switch user</button>`:""}<button class="mi" data-a="theme" aria-pressed="${s.theme==="dark"}">night</button></nav></header>`;
 const CK=`<svg class="ck" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">${I.check}</svg>`;
 function ctl(s,r,i){
@@ -170,8 +175,8 @@ function ctl(s,r,i){
  if(!on&&r.kind==="timed")h+=`<button class="fo" data-a="focus" data-k="${r.k}" aria-label="start the ${r.min} minute timer for ${L}">${ic("play")}</button>`;
  else if(!on&&r.kind!=="count")h+=`<button class="fo" data-a="focus" data-k="${r.k}" aria-label="focus timer for ${L}">${ic("timer")}</button>`;
  // a counter ticks itself at its goal, so its sticker only shows the state
- if(r.kind==="count")return h+menu+`<span class="tk ro${on?" on":""}${on&&s.newK===r.k?" new":""}" aria-hidden="true">${stArt(rowSt(r,i))}${CK}</span>`;
- return h+menu+`<button class="tk${on?" on":""}${on&&s.newK===r.k?" new":""}" data-a="tick" data-k="${r.k}" aria-pressed="${on}" aria-label="${L} done${r.kind==="list"?", ticks every item":""}">${stArt(rowSt(r,i))}${CK}</button>`}
+ if(r.kind==="count")return h+menu+`<span class="tk ro${on?" on":""}${on&&s.newK===r.k?" new":""}" aria-hidden="true">${rowArt(s,r,i)}${CK}</span>`;
+ return h+menu+`<button class="tk${on?" on":""}${on&&s.newK===r.k?" new":""}" data-a="tick" data-k="${r.k}" aria-pressed="${on}" aria-label="${L} done${r.kind==="list"?", ticks every item":""}">${rowArt(s,r,i)}${CK}</button>`}
 const DROP='<path d="M12 2.5c3.8 4.8 6.5 8.4 6.5 11.6a6.5 6.5 0 0 1-13 0c0-3.2 2.7-6.8 6.5-11.6z"/>';
 // the text column of a row: name, tags, list and note toggles
 function rowTx(s,r){const L=r.kind==="list"?LI(s,r):null,lk=(r.links||[]).filter(safeUrl).length,hasN=r.note||lk;
@@ -212,7 +217,7 @@ function dayView(s,nw){const p=prog(s),lf=left(s),{have,need}=cnt(s),R=rows(s),w
  const sum=`${H("week summary")}<table class="sum"><thead><tr><th>day</th><th>done</th><th>up at</th><th>walk</th><th>mood</th><th>energy</th>${nw?"":"<th>note</th>"}</tr></thead><tbody>${wp.map(w=>`<tr${w.cur?' class="cur"':""}><td>${w.d}</td><td>${w.cur||w.past?w.p+"%":"–"}</td><td>${w.up}</td><td>${w.walk?w.walk+"m":"–"}</td><td class="mm">${w.mood?moodFace(w.mood-1)+`<span class="vh">${MOODS[w.mood-1][0]}</span>`:"–"}</td><td class="mm">${w.energy?batt(w.energy-1)+`<span class="vh">${ENERGY[w.energy-1]}</span>`:"–"}</td>${nw?"":`<td class="n">${esc(w.note)}</td>`}</tr>`).join("")}</tbody></table><p class="sumtot">${s.goalL.map(([l,v,g])=>`${esc(l)} ${v}/${g}`).join(" · ")}${s.goalL.length?" · ":""}walked ${s.walkWeek} min · average wake ${s.WAVG}</p>`;
  const month=`<div class="mh">${H(s.mtxt)}${mnav(s)}</div><div class="month">${MH.map(x=>`<span class="h" aria-hidden="true">${x}</span>`).join("")}${"<span></span>".repeat(s.mlead)}${s.mdays.map((q,i)=>{const d=i+1,cur=d===s.dom,lv=q>=60?"f":q>0?"h":"";
   return `<button class="md ${lv}${cur?" cur":""}" data-a="day" data-v="${s.date.slice(0,8)+String(d).padStart(2,"0")}" aria-label="${s.mtxt.split(" ")[0]} ${d}, ${q}% done"><span>${d}</span>${D1.mk(lv,i)}</button>`}).join("")}</div>${D1.legend}`;
- const sheet=`${H("sticker sheet")}<div class="sheetx" aria-hidden="true">${(PRIV.length?PRIV.map(x=>x.id):Object.keys(CH)).slice(0,20).map((id,i)=>`<span class="ss" style="--r:${(i*37)%30-15}deg">${stArt(id,"x")}</span>`).join("")}</div><p class="cap">${PRIV.length?"Your own stickers, framed for the page. The pictures stay as they are.":"Tick a row and its sticker goes on the page."}</p>`;
+ const sheet=`${H("sticker sheet")}<div class="sheetx" aria-hidden="true">${(PRIV.length?PRIV.map(x=>x.id):Object.keys(CH)).slice(0,20).map((id,i)=>`<span class="ss" style="--r:${(i*37)%30-15}deg">${stArt(id,"x")}</span>`).join("")}</div><p class="cap">${PRIV.length?"Your own stickers, framed for the page. The pictures stay as they are.":"Tick a row and its sticker goes on the page."}</p>${s.hasStickers?`<button class="btn sm" data-a="go" data-k="stickers">open the sticker book · streak ${s.stats.streak}</button>`:""}`;
  const ft=`<footer class="ft"><span>${s.sync.live==="on"?"saved and synced":"saved on this device · syncs when back online"}</span><span class="btns"><button class="lk" data-a="backup">${ic("down")}download backup</button><label class="lk">${ic("up")}restore backup<input type="file" accept=".json,application/json" class="vh" data-f="file"></label></span></footer>`;
  return `<div class="book"><span class="rings" aria-hidden="true"></span>
  <div class="pg l"><span class="wt c" aria-hidden="true"></span>${topBar(s,"day")}
@@ -300,6 +305,23 @@ function logView(s){const y=s.ly,f=s.lf,inY=s.log.filter(e=>lyear(e)===y),L=inY.
  <div class="lg"><section class="lsum" aria-label="counts and goals for ${y}"><span class="wt b" aria-hidden="true"></span>${H(y+" so far")}${LK.map(k=>ltRow(s,y,k,1)).join("")}<p class="cap">Goals are optional, one per type for each year.</p></section>
  <div class="lmain"><div class="lbar"><div class="chips" role="group" aria-label="show">${[["all","all"],["book","books"],["project","projects"]].map(([k,l])=>`<button data-a="lfilt" data-k="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><button class="btn pri" data-a="ladd">${ic("plus")}add one</button></div>
  ${dr&&!dr.id?lform(s):""}${L.length?`<ul class="llist" aria-label="finished in ${y}, newest first">${L.map((e,i)=>dr&&dr.id===e.id?`<li class="le open">${lform(s)}</li>`:lrow(e,i)).join("")}</ul>`:empty()}</div></div></div>`}
+/* ---------------- sticker game (feature "stickers"): the month page, a sticker per row, the collection ---------------- */
+const STF=[["all","all"],["open","unlocked"],["next","to earn"],["streak","streak"],["mine","my pictures"],["friends","friends"],["things","little things"]];
+function stickerView(s){const L=catalog(s).list.filter(x=>x.set!=="mine"||PRIV[x.pic]),by=catalog(s).by,st=s.stats,op=L.filter(x=>openIt(s,x)),n=st.streak,todo=L.filter(x=>!openIt(s,x)).sort((a,b)=>st[a.rule[0]]/a.rule[1]>st[b.rule[0]]/b.rule[1]?-1:1);
+ const nx=todo.filter(isStreak).sort((a,b)=>a.rule[1]-b.rule[1])[0],m=(s.pgm||s.today).slice(0,7),page=Object.entries((s.album.pages||{})[m]||{}).filter(([,q])=>by.has(q.s)&&(by.get(q.s).src||PRIV[by.get(q.s).pic])).sort((a,b)=>(a[1].o||0)-(b[1].o||0)),sel=page.find(([i])=>i===s.pgi);
+ const pageV=`<section aria-label="sticker page"><div class="mh">${H(`${MON[+m.slice(5)-1]} ${m.slice(0,4)}`)}<span class="mnav"><button class="nb" data-a="pgmonth" data-v="-1" aria-label="previous month">${ic("chevL")}</button><button class="nb" data-a="pgmonth" data-v="1" aria-label="next month"${m<s.today.slice(0,7)?"":" disabled"}>${ic("chevR")}</button></span></div>
+ <div class="spage">${page.length?"":`<p>An empty page. Tap a sticker below to put it here, then drag it.</p>`}${page.map(([i,q])=>`<button class="sit${i===s.pgi?" sel":""}" data-drag data-a="pgsel" data-i="${esc(i)}" aria-pressed="${i===s.pgi}" aria-label="${esc(by.get(q.s).name)}, arrow keys move it" style="left:${q.x/10}%;top:${q.y/10}%;--r:${q.r||0}deg;--z:${(q.z||100)/100}">${catArt(by.get(q.s),"x")}</button>`).join("")}</div>
+ <div class="btns stt" role="group" aria-label="the chosen sticker">${sel?[["big","bigger"],["small","smaller"],["left","turn left"],["right","turn right"],["front","to front"],["del","take off"]].map(([v,l])=>`<button class="btn sm" data-a="pgset" data-v="${v}">${l}</button>`).join(""):`<p class="cap" style="margin:0">${page.length?"Tap a sticker to resize or turn it.":`${op.length} stickers to choose from.`}</p>`}</div>
+ <div class="tray" data-keep="tray" role="group" aria-label="unlocked stickers">${op.map(x=>`<button data-a="pgadd" data-v="${x.id}" aria-label="add ${esc(x.name)}">${catArt(x,"x")}</button>`).join("")}</div></section>`;
+ const rowsV=`<section aria-label="sticker of each row">${H("which sticker goes where")}<ul class="strl">${s.plan.filter(r=>r.kind!=="info"&&r.kind!=="dogs").map((r,i)=>{const x=r.st&&by.get(r.st),o=s.strk===r.k,L=esc(r.l);
+  return `<li><div><span class="tst">${rowArt(s,r,i)}</span><p><b>${L}</b><small>${x?openIt(s,x)?esc(x.name):`${esc(x.name)} is locked: ${ruleTxt(x)}`:"automatic"}</small></p><button class="btn sm" data-a="strows" data-k="${esc(r.k)}" aria-expanded="${o}" aria-label="change the sticker of ${L}">change</button></div>${o?`<div class="tray wrap" data-keep="pick" role="group" aria-label="sticker for ${L}"><button data-a="stset" data-k="${esc(r.k)}" data-v="">auto</button>${op.map(y=>`<button data-a="stset" data-k="${esc(r.k)}" data-v="${y.id}" aria-pressed="${r.st===y.id}" aria-label="${esc(y.name)}">${catArt(y,"x")}</button>`).join("")}</div>`:""}</li>`}).join("")}</ul></section>`;
+ const f=STF.some(x=>x[0]===s.stf)?s.stf:"all",show=f==="open"?op:f==="next"?todo:f==="streak"?L.filter(isStreak).sort((a,b)=>a.rule[1]-b.rule[1]):f==="all"?L:L.filter(x=>x.set===f);
+ const cell=x=>{const o=openIt(s,x),k=isStreak(x);return `<li class="${o?"":"lock"}${k?" sk":""}">${catArt(x,"x")}<b>${esc(x.name)}</b><small>${o&&!k?x.rule[1]?"yours to keep":"from the start":ruleTxt(x)}</small>${o?k?`<small class="tag ok">while it lasts</small>`:"":`<span class="bar" role="img" aria-label="${Math.min(st[x.rule[0]],x.rule[1])} of ${x.rule[1]}"><i style="width:${Math.min(100,Math.round(100*st[x.rule[0]]/x.rule[1]))}%"></i></span>`}</li>`};
+ return `${topBar(s,"stickers")}<div class="pg one" style="margin-top:14px"><span class="wt c" aria-hidden="true"></span>
+ <div class="cyhead"><span class="big num">${n}</span><div><h3 class="hi sm" style="margin:0">${n?`${n===1?"1 day":n+" days"} in a row`:"start a streak today"}</h3><p>${op.length} of ${L.length} stickers unlocked${nx?` · ${nx.rule[1]-n} more day${nx.rule[1]-n===1?"":"s"} opens ${esc(nx.name)}`:""}</p></div></div>
+ <p class="cap">A day counts when at least half your plan is done${s.hasCycle?"; on period days one tick is enough":""}. Miss a day and the streak stickers lock again. All other stickers you earn stay yours, and so does everything already on a page.</p>
+ <div class="stg">${pageV}${rowsV}</div>
+ <section aria-label="collection">${H("collection")}<div class="chips" role="group" aria-label="show">${STF.filter(([k])=>k!=="mine"||PRIV.length).map(([k,l])=>`<button data-a="stfilter" data-k="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div><ul class="stc">${show.map(cell).join("")}</ul></section></div>`}
 /* ---------------- period tracker (feature "cycle"): the model is cycle.mjs, this only shows it ---------------- */
 const cdate=d=>`${DAYN[weekday(d)]} ${ldate(d)}`,crange=(a,b)=>a===b?ldate(a):a.slice(0,7)===b.slice(0,7)?`${+a.slice(8)}–${ldate(b)}`:`${ldate(a)} – ${ldate(b)}`,pct=x=>x>0&&x<.01?"under 1%":Math.round(100*x)+"%";
 const CDROP=`<svg class="cdrop" viewBox="0 0 24 24" aria-hidden="true">${DROP}</svg>`;
@@ -429,7 +451,7 @@ const reduce=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function render(s,nw){const v=s.view;
  PRIV=(s.stickers||[]).map((x,i)=>({id:"p"+i,src:x.url,c:x.c}));
  if(v==="day")s.lastP=last&&last.date===s.date?last.p:null;
- const body=v==="year"?yearView(s):v==="log"&&s.hasLog?logView(s):v==="cycle"&&s.hasCycle?cycleView(s):v==="edit"?editView(s,nw):v==="devices"?devView(s):v==="pick"?pickView(s):v==="unpaired"?unpairedView(s):v==="pair"?pairView(s):dayView(s,nw);
+ const body=v==="year"?yearView(s):v==="log"&&s.hasLog?logView(s):v==="cycle"&&s.hasCycle?cycleView(s):v==="stickers"&&s.hasStickers?stickerView(s):v==="edit"?editView(s,nw):v==="devices"?devView(s):v==="pick"?pickView(s):v==="unpaired"?unpairedView(s):v==="pair"?pairView(s):dayView(s,nw);
  return DEFS+`<div class="frame"><div class="d1 app"><div class="scr">${s.update?UPD:""}${body}</div>${v==="day"?timerV(s)+restoreV(s):""}${toastV(s)}</div></div>`}
 export function afterPaint(root,s,prev){
  // the dogs walk from where they were to the new spot

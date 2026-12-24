@@ -404,6 +404,17 @@ class Store(ServerCase):
         self.assertEqual(self.patch({"me": {"cycle": {"p": {"2026-11-20": None}}}}, who="jill").status, 200)
         self.assertEqual(list(self.state("jill")["me"]["cycle"]["p"]), ["2026-12-18"])
 
+    def test_s54_sticker_album_shape(self):
+        """S54: the sticker album takes earned dates and month pages of placed stickers, nothing else."""
+        item = {"s": "mochi-happy", "x": 500, "y": 200, "r": -12, "z": 120, "o": 1}
+        good = {"got": {"tofu-happy": "2026-12-01"}, "pages": {"2026-12": {"a1": item}}}
+        self.assertEqual(self.patch({"me": {"album": good}}, who="jill").status, 200)
+        self.assertEqual(self.state("jill")["me"]["album"], good)
+        for album in ({"got": {"x": "soon"}}, {"pages": {"2026-13": {}}}, {"pages": {"2026-12": {"b": {**item, "x": 1001}}}},
+                      {"pages": {"2026-12": {"b": {**item, "url": "x"}}}}, {"pages": {"2026-12": {"b": {"s": "a"}}}},
+                      {"pages": {"2026-12": {f"k{i}": item for i in range(41)}}}, {"more": 1}):
+            self.assertEqual(self.bad({"me": {"album": album}}, who="jill").json(), {"error": "bad album"})
+
     def test_s47_deep_nesting_is_400(self):
         """S47: a patch nested far deeper than any field is refused with 400, not a server error."""
         deep = b'{"me":{"days":{"2026-12-10":' + b'{"a":' * 3000 + b"1" + b"}" * 3000 + b"}}}"
@@ -508,12 +519,14 @@ class Auth(ServerCase):
         one = self.s.req("GET", BASE + "/api/me", cookie=leon).json()
         self.assertEqual([p["id"] for p in one], ["leon"])
         self.assertEqual(set(one[0]), {"id", "name", "style", "accent", "features", "dayTypes", "starter",
-                                       "stickers", "people"})
+                                       "stickers", "stickerIds", "people"})
         self.assertEqual(one[0]["people"], {"leon": "Leon", "jill": "Jill"})
         self.assertEqual(one[0]["stickers"], [])
         both = self.s.req("GET", BASE + "/api/me", cookie=f"{leon}; {jill}").json()
         self.assertEqual([p["id"] for p in both], ["leon", "jill"])
         self.assertEqual(both[1]["stickers"], [[50, 40, 1.5], [0, 0, 1]])
+        self.assertEqual((one[0]["stickerIds"], len(set(both[1]["stickerIds"]))), ([], 2))
+        self.assertRegex(both[1]["stickerIds"][0], "^[0-9a-f]{8}$")
         self.assertNotIn(b"a.png", self.s.req("GET", BASE + "/api/me", cookie=jill).body, "file names stay private")
 
     def test_s24_link_creation_limits(self):

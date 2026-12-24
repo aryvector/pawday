@@ -55,6 +55,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".mjs": "text/javascript; charset=
          ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml",
          ".ico": "image/x-icon", ".woff2": "font/woff2"}
 STICKER_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+STICKER_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}")
 
 
 def now():
@@ -175,6 +176,11 @@ GOALS = lambda d: isinstance(d, dict) and len(d) <= 100 and all(  # noqa: E731
 CYCLE = obj({"pause": is_flag, "p": lambda d: isinstance(d, dict) and len(d) <= 600 and all(  # {first day: {e: last day}}
     is_date(k) and obj({"e": is_date})(v) and v.get("e", k) >= k for k, v in d.items())})
 
+MONTH = re.compile(r"20\d\d-(0[1-9]|1[0-2])")
+ALBUM = obj({"got": kmap(is_date, 500), "pages": lambda d: isinstance(d, dict) and len(d) <= 1200 and all(  # sticker game
+    MONTH.fullmatch(k) and kmap(obj({"s": is_key, "x": num(0, 1000), "y": num(0, 1000), "r": num(-180, 180),
+                                     "z": num(40, 260), "o": num(0, 9999)}, ("s", "x", "y")), 40)(v) for k, v in d.items())})
+
 
 def spec_for(name):
     """(field checks, required fields) for a stored document. The finished log is always accepted (shape-checked): the
@@ -183,7 +189,7 @@ def spec_for(name):
     if name == "shared":
         return {**base, "days": by_date(SHARED_DAY)}, ("rows", "days")
     spec = {**base, "order": arr(is_key, 200, unique=True), "prefs": PREFS, "days": by_date(DAY), "log": kmap(ENTRY, 2000),
-            "logGoals": GOALS, "cycle": CYCLE}
+            "logGoals": GOALS, "cycle": CYCLE, "album": ALBUM}
     return spec, ("rows", "order", "prefs", "days")
 
 
@@ -236,12 +242,20 @@ def load_config():
         need(arr(obj({"id": is_key, "label": text(30)}, ("id", "label")), 10)(p.get("dayTypes", [])),
              u + ".dayTypes")
         p.setdefault("stickers", [])
-        need(arr(obj({"file": lambda v: isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}", v)
+        need(arr(obj({"file": lambda v: isinstance(v, str) and STICKER_FILE.fullmatch(v)
                       and os.path.splitext(v)[1].lower() in STICKER_TYPES,
                       "c": lambda v: isinstance(v, list) and len(v) == 3
                       and all(type(x) in (int, float) for x in v)}, ("file", "c")), 200)(p["stickers"]),
              u + ".stickers")
         c["_people"][u] = p["name"]
+    # sticker game: a picture in the folder that nobody lists joins at the end, uncropped
+    folder = os.path.join(CONF_DIR, "stickers")
+    listed = {s["file"] for p in c["users"].values() for s in p["stickers"]}
+    more = [{"file": f, "c": [50, 50, 1]} for f in (sorted(os.listdir(folder)) if os.path.isdir(folder) else [])
+            if f not in listed and STICKER_FILE.fullmatch(f) and os.path.splitext(f)[1].lower() in STICKER_TYPES]
+    for p in c["users"].values():
+        if "stickers" in p["features"]:
+            p["stickers"] = (p["stickers"] + more)[:200]
     for where, rows in [("sharedStarter", c["sharedStarter"])] + [(u + ".starterPlan", p.get("starterPlan", []))
                                                                    for u, p in c["users"].items()]:
         need(isinstance(rows, list) and all(isinstance(r, dict) and is_key(r.get("k")) and
@@ -270,6 +284,8 @@ def profile(user):
     return {"id": user, "name": p["name"], "style": p["style"], "accent": p["accent"], "features": p["features"],
             "dayTypes": p.get("dayTypes", []), "starter": {"rows": rows, "order": order},
             "stickers": [s["c"] for s in p["stickers"]] if "stickers" in p["features"] else [],
+            # a picture is known by its file name, so its place in the config may change
+            "stickerIds": [sha(s["file"])[:8] for s in p["stickers"]] if "stickers" in p["features"] else [],
             "people": CONF["_people"]}
 
 
@@ -341,7 +357,8 @@ def apply_patch(user, patch):
     need(isinstance(patch, dict) and patch and set(patch) <= {"me", "shared"}, "patch")
     with LOCK:
         ready = []
-        for part, name, fields in (("me", user, {"rows", "order", "prefs", "days", "log", "logGoals", "cycle"}),
+        for part, name, fields in (("me", user, {"rows", "order", "prefs", "days", "log", "logGoals", "cycle",
+                                               "album"}),
                                    ("shared", "shared", {"rows", "days"})):
             if part in patch:
                 need(isinstance(patch[part], dict) and set(patch[part]) <= fields, part)

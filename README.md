@@ -70,7 +70,8 @@ Open the printed link in your browser. To be jill as well, use a private window 
 | **Your data** | backup and restore as JSON, CSV export, 30 daily copies on the server |
 | **Looks** | two styles, sheet (dark or light) and diary (day or night), each with its own accent colour |
 | **Period tracker** | optional: mark the first and last day; it forecasts the next three periods, fertile days and ovulation as ranges, from two or three past dates. A guess from dates, not birth control. Never in the CSV |
-| **Diary extras** | a finished log of books and projects with ratings, notes and a yearly goal; your own stickers |
+| **Diary extras** | a finished log of books and projects with ratings, notes and a yearly goal |
+| **Sticker game** | optional: 98 drawn stickers to earn, plus special editions of your own pictures. Give each row its sticker and decorate a page every month. Streak stickers lock again when the streak breaks, the others stay yours |
 
 <p align="center">
   <img src="docs/sheet-edit.png" width="260" alt="Edit plan: one row open with its time, kind, weekdays and kinds of day">
@@ -104,8 +105,9 @@ date the row shows, `goal` times a week. Rows keyed `wake` and `walk` also log w
 
 "Reset to the starter plan" in edit plan reloads a person's plan from this file.
 
-Stickers: put your own image files in `config/stickers/` and list them under the person's `stickers`. Only use
-images you have the right to use.
+Stickers: put your own image files in `config/stickers/` and list them under the person's `stickers`
+to set the crop. A picture that is not listed still joins the sticker game at the next restart. The drawn stickers come
+from `tools/stickers.mjs`. Only use images you have the right to use.
 </details>
 
 <details>

@@ -1,7 +1,7 @@
 // Browser suite "diary": every screen of the sticker diary against the real server (serve_fixture.py, no --test-view).
 // Ported from the design sample's click test. The example user Jill has the diary style, the finished log and stickers.
 // SHOTS=<folder> also saves day, year, edit, log and devices at 390 and 1280 px, day and night.
-import {readFileSync, writeFileSync, existsSync, mkdirSync} from "node:fs";
+import {readFileSync, writeFileSync, existsSync, mkdirSync, rmSync} from "node:fs";
 import {join} from "node:path";
 import {deflateSync} from "node:zlib";
 
@@ -68,7 +68,7 @@ export default async function diary(T) {
 
   /* ---------------- the day ---------------- */
   check("D1 start: nothing done", [await pct(), await A.text(".pct span")], ["0%", "done · 0 of 10"]);
-  check("D1 nav", (await texts(".menu .mi")).join(","), "today,year,finished,cycle,edit plan,my devices,night");
+  check("D1 nav", (await texts(".menu .mi")).join(","), "today,year,finished,stickers,cycle,edit plan,my devices,night");
   check("D1 status", await A.text("#sync"), "live · in sync");
   check("D1 drawn stickers (no own pictures)", [await count("[data-a=tick] svg.st"), await count(".pst")], [5, 0]);
   await A.ev(`window.__paints=0;new MutationObserver(()=>window.__paints++).observe(document.querySelector("#app"),{childList:true});1`);
@@ -106,7 +106,7 @@ export default async function diary(T) {
   for (const i of itemIds.slice(0, 3)) await A.click(`[data-a=item][data-k=shop][data-i="${i}"]`);
   check("D7 3 of 4 is not done", [await pressed("[data-a=tick][data-k=shop]"), await pct()], ["false", "40%"]);
   await A.click(`[data-a=item][data-k=shop][data-i="${itemIds[3]}"]`);
-  check("D7 the last item ticks the task", [await pressed("[data-a=tick][data-k=shop]"), await pct(), await toast()], ["true", "50%", "all 4 items done · Groceries ticked"]);
+  check("D7 the last item ticks the task", [await pressed("[data-a=tick][data-k=shop]"), await pct(), await toast()], ["true", "50%", "all 4 items done · Groceries ticked · new sticker: Snow globe!"]);
   await A.click(`[data-a=item][data-k=shop][data-i="${itemIds[3]}"]`);
   check("D7 unticking an item unticks the task", [await pressed("[data-a=tick][data-k=shop]"), await pct(), await toast()], ["false", "40%", "Groceries unticked"]);
   await A.click("[data-a=tick][data-k=shop]");
@@ -327,7 +327,7 @@ export default async function diary(T) {
   await input("form[data-f=log] textarea[name=n]", "New brakes and a bell.");
   await A.ev(`document.querySelector("form[data-f=log]").requestSubmit()`);
   check("L6 add", [await toast(), await lc(), (await titles())[0], await A.text(".llist .lno"), await attr(".llist .lhs", "aria-label"), await A.ev(`document.activeElement.dataset.a`)],
-    ["added Fix the bike", "Books: 0 in 2026|Projects: 1 in 2026", "Fix the bike", "New brakes and a bell.", "3 of 5 hearts", "ladd"]);
+    ["added Fix the bike · new sticker: Pencil!", "Books: 0 in 2026|Projects: 1 in 2026", "Fix the bike", "New brakes and a bell.", "3 of 5 hearts", "ladd"]);
   await A.click("[data-a=undo]");
   check("L6 undo add", await lc(), "Books: 0 in 2026|Projects: 0 in 2026");
   for (const [t, k, d] of [["Fix the bike", "project", DAY], ["Small Hours", "book", "2026-11-02"], ["Paper Boats", "book", "2026-05-11"], ["Snow Tea", "book", "2025-01-08"]]) {
@@ -501,20 +501,24 @@ export default async function diary(T) {
   mkdirSync(join(FX.conf, "stickers"), {recursive: true});
   writeFileSync(join(FX.conf, "stickers", "one.png"), png(8, 8, [255, 140, 170]));
   writeFileSync(join(FX.conf, "stickers", "two.png"), png(8, 8, [150, 220, 190]));
+  writeFileSync(join(FX.conf, "stickers", "zz-new.png"), png(8, 8, [90, 120, 190]));
   cfg.users[U].stickers = [{file: "one.png", c: [50, 50, 1]}, {file: "two.png", c: [40, 60, 1.5]}];
   writeFileSync(cfgFile, J(cfg));
   await FX.ctl("restart");
   await reload();
   await A.until(`document.querySelectorAll(".pst.ok").length>=2`);
   check("S1 own stickers come from the API", [...new Set(await A.ev(`[...document.querySelectorAll(".items .pst img")].map(i=>i.getAttribute("src"))`))].sort(),
-    [`api/u/${U}/stickers/0`, `api/u/${U}/stickers/1`]);
+    [0, 1, 2].map(i => `api/u/${U}/stickers/${i}`));
   check("S1 only own stickers on the rows", await count(".items [data-a=tick] svg.st"), 0);
   check("S1 the picture is framed, not changed", await A.ev(`(()=>{const i=document.querySelector(".pst img");return [i.naturalWidth,getComputedStyle(i.parentElement).borderRadius]})()`), [8, "50%"]);
+  check("S1 a picture nobody listed joins the sticker game", (await go("stickers"), await A.click("[data-a=stfilter][data-k=mine]"), await A.ev(`document.querySelectorAll(".stc li").length`)), 15);
+  await go("day");
   const B = await newPage("B");
   await B.goto(URL0);
   await B.until(`document.readyState==="complete"`);
   check("S2 no cookie, no sticker", [401, 404].includes(await B.ev(`fetch("api/u/${U}/stickers/0").then(r=>r.status)`)), true);
   writeFileSync(cfgFile, cfg0);
+  for (const f of ["one", "two", "zz-new"]) rmSync(join(FX.conf, "stickers", f + ".png"));
   await FX.ctl("restart");
   await reload();
   check("S3 without own stickers the drawn ones are back", [await count(".pst"), await count("[data-a=tick] svg.st") > 0], [0, true]);
@@ -527,6 +531,37 @@ export default async function diary(T) {
   check("Q1 ticking keeps the scroll position", await keeps(), [true, true]);
   check("Q2 unticking too", await keeps(), [true, true]);
   await A.ev(`(()=>{delete document.getElementById("app").innerHTML})()`);
+
+  /* ---------------- sticker game (feature "stickers") ---------------- */
+  const page = async () => A.ev(`fetch("api/u/${U}/state").then(r=>r.json()).then(x=>Object.values((((x.me.album||{}).pages||{})["${DAY.slice(0, 7)}"])||{}))`);
+  const until = async f => { for (let i = 0; i < 40 && !await f(); i++) await sleep(150); return f(); };
+  await go("stickers");
+  await A.click("[data-a=stfilter][data-k=friends]");
+  check("G1 the collection: 78 friends, some open, some locked", [await count(".stc li"), await count(".stc li:not(.lock)") >= 4, await count(".stc li.lock") > 50], [78, true, true]);
+  check("G1 the art loads", await until(() => A.ev(`(i=>i.complete&&i.naturalWidth>0)(document.querySelector(".stc img"))`)), true);
+  await A.click("[data-a=pgadd][data-v=mochi-happy]");
+  check("G2 a tap puts the sticker on the page, chosen", [await count(".sit.sel"), await count("[data-a=pgset]")], [1, 6]);
+  await A.ev(`document.querySelector(".spage").scrollIntoView({block:"center"})`);
+  const box = await A.ev(`(()=>{const p=document.querySelector(".spage").getBoundingClientRect(),s=document.querySelector(".sit").getBoundingClientRect();return [p.x,p.y,p.width,p.height,s.x+s.width/2,s.y+s.height/2]})()`);
+  const to = [box[0] + box[2] * .7, box[1] + box[3] * .6], mouse = (type, x, y) => A.S("Input.dispatchMouseEvent", {type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1});
+  await mouse("mousePressed", box[4], box[5]);
+  await mouse("mouseMoved", (box[4] + to[0]) / 2, (box[5] + to[1]) / 2);
+  await mouse("mouseMoved", ...to);
+  await mouse("mouseReleased", ...to);
+  check("G3 dragging moves it and saves the place", await until(async () => { const [q] = await page(); return !!q && Math.abs(q.x - 700) < 15 && Math.abs(q.y - 600) < 15; }), true);
+  await sleep(100);
+  check("G3 it stays chosen after the drop", await count(".sit.sel"), 1);
+  await A.click("[data-a=pgset][data-v=big]");
+  check("G4 bigger is saved", await until(async () => ((await page())[0] || {}).z === 120), true);
+  await A.click("[data-a=pgset][data-v=del]");
+  check("G4 take off", [await count(".sit"), await until(async () => (await page()).length === 0)], [0, true]);
+  const rowK = await A.ev(`document.querySelector("[data-a=strows]").dataset.k`);
+  await A.click(`[data-a=strows][data-k=${rowK}]`);
+  await A.click("[data-a=stset][data-v=pip-happy]");
+  await go("day");
+  check("G5 the row wears its sticker", await A.ev(`document.querySelectorAll('.tk img[src="static/st/pip-happy.svg"]').length`), 1);
+  check("G6 no sideways scroll on a small phone", (await size(320), await go("stickers"), await A.ev("document.documentElement.scrollWidth<=innerWidth")), true);
+  await size(390);
 
   /* ---------------- period tracker (feature "cycle") ---------------- */
   const back = n => new Date(Date.parse(DAY) - n * 864e5).toISOString().slice(0, 10), saved = () => A.ev(`fetch("api/u/${U}/state").then(r=>r.json()).then(x=>JSON.stringify(Object.entries((x.me.cycle||{}).p||{}).sort()))`);

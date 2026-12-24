@@ -14,7 +14,7 @@
 // <html> carries data-style="sheet|diary" and data-theme="dark|light".
 //
 // s.view  gate screens, no person open: "unpaired" | "pair" | "pick". Only the fields marked [gate] exist there.
-//         a person is open: "day" | "year" | "edit" | "devices" | "log" | "cycle" (log and cycle only with that feature). s is core viewOf()
+//         a person is open: "day" | "year" | "edit" | "devices" | "log" | "cycle" | "stickers" (these three only with their feature). s is core viewOf()
 //         (fields at the top of core.mjs; UI state such as s.menu, s.timer, s.restore, s.rm, s.toast is flat on s, see core UI0)
 //         plus the fields below.
 // Fields app.mjs adds:
@@ -297,9 +297,9 @@ function focusKey() {
   return {sel, a, b};
 }
 
-let paints = 0;
+let paints = 0, drag = 0;
 function paint() {
-  if (!V) return;
+  if (!V || drag === 1) return drag && (drag = 2);  // a sticker is being dragged: paint when it is dropped
   const s = viewState(), f = focusKey(), narrow = root.clientWidth < NARROW;
   if (acted && prevS && st && prevS.date === s.date && prevS.view === s.view && s.view === "day" && prog(s) > prog(prevS)) s.bump = 1;
   acted = 0;
@@ -535,9 +535,42 @@ root.addEventListener("pointerdown", e => {
   const end = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); dragK = null; paint(); };
   addEventListener("pointermove", mv); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 });
+// sticker page: drag a sticker, or move the chosen one with the arrow keys
+root.addEventListener("pointerdown", e => {
+  const g = e.target.closest("[data-drag]");
+  if (!g || e.button || !st || drag) return;
+  const box = g.parentElement.getBoundingClientRect(), i = g.dataset.i, x0 = e.clientX, y0 = e.clientY, l = parseFloat(g.style.left), t = parseFloat(g.style.top);
+  let at = null;
+  const lim = v => Math.max(0, Math.min(100, v));
+  const mv = ev => {
+    if (ev.pointerId !== e.pointerId || !at && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+    drag = drag || 1;
+    at = [lim(l + 100 * (ev.clientX - x0) / box.width), lim(t + 100 * (ev.clientY - y0) / box.height)];
+    g.style.left = at[0] + "%"; g.style.top = at[1] + "%";
+  };
+  const end = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    removeEventListener("pointermove", mv); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    if (!at) return;
+    const late = drag === 2;
+    drag = 0;
+    addEventListener("click", c => { c.stopPropagation(); c.preventDefault(); }, {capture: true, once: true});  // the drop is not a tap
+    setTimeout(() => dispatchEvent(new MouseEvent("click", {cancelable: true})), 60);  // no click followed: use the listener up
+    dispatch({a: "pgsel", i, v: "1"});
+    dispatch({a: "pgmove", i, x: at[0] * 10, y: at[1] * 10});
+    if (late) paint();
+  };
+  addEventListener("pointermove", mv); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+});
+root.addEventListener("keydown", e => {
+  const g = e.target.closest("[data-drag]"), d = {ArrowUp: [0, -20], ArrowDown: [0, 20], ArrowLeft: [-20, 0], ArrowRight: [20, 0]}[e.key];
+  if (!g || !d) return;
+  e.preventDefault();
+  dispatch({a: "pgmove", i: g.dataset.i, x: parseFloat(g.style.left) * 10 + d[0], y: parseFloat(g.style.top) * 10 + d[1]});
+});
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !st) return;
-  const u = st.ui, close = u.restore ? {a: "rstx"} : u.rm ? {a: "rmx"} : u.menu ? {a: "menu", k: u.menu} : u.ldraft ? {a: "lx"} : u.cydraft ? {a: "cyx"}
+  const u = st.ui, close = u.restore ? {a: "rstx"} : u.rm ? {a: "rmx"} : u.menu ? {a: "menu", k: u.menu} : u.ldraft ? {a: "lx"} : u.cydraft ? {a: "cyx"} : u.strk ? {a: "strows", k: u.strk} : u.pgi ? {a: "pgsel"}
     : u.lgo ? {a: "lgo", k: u.lgo} : u.nopen ? {a: "notes", k: u.nopen} : u.ydOpen ? {a: "ydopen"} : u.addOpen ? {a: "addx"}
     : u.editing ? {a: "edit", k: u.editing} : u.timer && !u.timer.run ? {a: "tclose"} : null;
   if (close) { e.preventDefault(); dispatch(close); }
