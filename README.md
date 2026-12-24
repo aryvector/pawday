@@ -74,6 +74,11 @@ Open the printed link in your browser. To be jill as well, use a private window 
 | **Sticker game** | optional: good days earn stars that open pictures of your choice, streaks open pictures that lock again when the streak breaks, and a good week gives a surprise pack from 98 drawn stickers. Wearing a picture on a row earns it new looks. Decorate a page every month; "how it works" explains it all in the app |
 
 <p align="center">
+  <img src="docs/diary-stickers.png" width="260" alt="The sticker game: 12 days in a row, a pack to open and a month page decorated with drawn stickers">
+  <img src="docs/diary-cycle.png" width="260" alt="The period tracker: about 12 days to go, and a calendar with logged, likely and fertile days">
+</p>
+
+<p align="center">
   <img src="docs/sheet-edit.png" width="260" alt="Edit plan: one row open with its time, kind, weekdays and kinds of day">
   <img src="docs/sheet-stats.png" width="260" alt="The year view: a heatmap of tracked days, one filter per habit and a CSV download">
 </p>
