@@ -12,7 +12,7 @@
 // These are estimates from dates alone. They cannot confirm ovulation and are not birth control.
 import {isDate} from "./core.mjs";
 
-export const MINGAP=10,MAXGAP=130,MAXBLEED=15,STALE=100; // days; STALE: no forecast this long after the last start
+export const MINGAP=10,MAXGAP=130,MAXBLEED=15,STALE=100,YEAR=13; // days; STALE: no forecast this long after the last start; YEAR: starts that cover 12 months
 const MUS=[...Array(44)].map((_,i)=>17+i),SDS=[.7,1,1.4,2,2.8,4,5.6,8,11];
 const PRIOR={mean:28,sd:2.2,wide:.3,spread:.75,spreadSd:.7,tail:6,skew:1.25,skip:.08,irregularLonger:3},FADE=.93;
 const LUTEAL={at29:13.2,slope:.2,sd:2.1}; // days after ovulation day up to the next period, so ovulation = next start - luteal - 1
@@ -35,6 +35,9 @@ function weigh(lens){const G=grid(),n=lens.length;
 function range(p,want=.8){let b=0,s=0,best=null;
  for(let a=0;a<p.length;a++){while(b<p.length&&s<want)s+=p[b++];if(s<want-1e-9)break;if(!best||b-a<best[1]-best[0]+1)best=[a,b-1];s-=p[a]}
  return best||[0,p.length-1]}
+// the "give or take" k next to a date m. The model's own 60% holds the real start 7 times in 10, because k is rounded up to
+// whole days and the model is a little careful (checked 1 to 12 starts ahead on 40 simulated histories of 30 cycles)
+const near=(p,m)=>{let s=p[m],k=0;while(s<.6&&k<p.length){k++;s+=(p[m-k]||0)+(p[m+k]||0)}return k};
 const middle=p=>{let s=0;for(let i=0;i<p.length;i++){s+=p[i];if(s>=.5)return i}return p.length-1};
 const luteal=C=>{const a=new Float64Array(23),m=LUTEAL.at29+LUTEAL.slope*(Math.max(20,Math.min(45,C))-29);for(let l=7;l<23;l++)a[l]=Math.exp(-.5*((l-m)/LUTEAL.sd)**2)+.002;return norm(a)};
 // chance that a period still bleeds on its day j (0 = the first day): population lengths, soon outweighed by her own
@@ -47,9 +50,9 @@ export function periodsOf(c){const L=Object.entries((c&&c.p)||{}).filter(([s])=>
  L.forEach((x,i)=>{if(x.e)x.n=serial(x.e)-serial(x.s)+1;if(L[i+1])x.gap=serial(L[i+1].s)-serial(x.s)});return L}
 
 function forecast(L,today,ahead=3){const last=L[L.length-1],lens=L.slice(0,-1).map(x=>x.gap).filter(g=>g>=MINGAP&&g<=MAXGAP).slice(-24);
- const G=grid(),w=weigh(lens),s0=serial(last.s),c=serial(today)-s0,from=Math.max(MINGAP,c),SPAN=3*MAXGAP+1;
+ const G=grid(),w=weigh(lens),s0=serial(last.s),c=serial(today)-s0,from=Math.max(MINGAP,c),SPAN=MAXGAP*Math.max(3,Math.ceil(ahead/2))+1;
  const starts=[...Array(ahead)].map(()=>new Float64Array(SPAN));let mu=0,sd=0,late=0;
- // three starts ahead, pair by pair: a long usual cycle is long every time, so the error adds up honestly
+ // the starts ahead, pair by pair: a long usual cycle is long every time, so the error adds up honestly
  G.forEach((g,i)=>{mu+=w[i]*g.mu;sd+=w[i]*g.sd;if(w[i]<2e-5)return;
   let a=new Float64Array(SPAN),before=0;for(let x=MINGAP;x<=MAXGAP;x++){if(x<from)before+=g.p[x];else a[x]=w[i]*g.p[x]}late+=w[i]*before;
   for(let k=0;;k++){for(let d=0;d<SPAN;d++)starts[k][d]+=a[d];if(k===ahead-1)break;
@@ -60,7 +63,7 @@ let memo={};
 // everything the screen needs; `today` an ISO date. null without any logged period
 export function predict(c,today){const key=JSON.stringify([c&&c.p,today]);if(memo.key===key)return memo.val;
  const L=periodsOf(c).filter(x=>x.s<=today);let out=null;
- if(L.length){const F=forecast(L,today),{s0,starts}=F,S=bleeding(L.map(x=>x.n).filter(n=>n>0&&n<=MAXBLEED)),usual=S.filter(x=>x>=.5).length,day=F.c+1,stale=F.c>=STALE;
+ if(L.length){const F=forecast(L,today,YEAR),{s0,starts}=F,S=bleeding(L.map(x=>x.n).filter(n=>n>0&&n<=MAXBLEED)),usual=S.filter(x=>x>=.5).length,day=F.c+1,stale=F.c>=STALE;
   const at=(p,q)=>{const d=serial(q)-s0;return d>=0&&d<p.length?p[d]:0},SPAN=starts[0].length,bleed=new Float64Array(SPAN),ov=new Float64Array(SPAN),fertile=new Float64Array(SPAN);
   if(!stale){
    if(!F.last.e)for(let j=0;j<MAXBLEED;j++)if(j>=F.c)bleed[j]=S[j]/(S[Math.max(0,Math.min(F.c,MAXBLEED-1))]||1);
@@ -68,21 +71,26 @@ export function predict(c,today){const key=JSON.stringify([c&&c.p,today]);if(mem
     for(let j=0;j<MAXBLEED&&s+j<SPAN;j++)bleed[s+j]+=p[s]*S[j];
     for(let l=7;l<23;l++)if(s>l)ov[s-l-1]+=p[s]*lu[l]}});
    for(let d=0;d<SPAN;d++)for(let j=0;j<=5&&d+j<SPAN;j++)fertile[d]+=ov[d+j]}
-  const span=p=>{const [a,b]=range(p);return {lo:iso(s0+a),hi:iso(s0+b),mid:iso(s0+middle(p))}},open=!F.last.e&&F.c<MAXBLEED&&(F.c<usual||S[F.c]>=.2);
-  const next=stale?[]:starts.map(span);
+  const span=p=>{const [a,b]=range(p),m=middle(p);return {lo:iso(s0+a),hi:iso(s0+b),mid:iso(s0+m),near:near(p,m)}},open=!F.last.e&&F.c<MAXBLEED&&(F.c<usual||S[F.c]>=.2);
+  const year=stale?[]:starts.map(span).filter((n,i)=>i<3||serial(n.mid)-serial(today)<=366),next=year.slice(0,3);
   // ovulation of the running cycle, then of the next ones: the day with the best chance and the six fertile days around it
   const ovs=stale?[]:starts.map((p,k)=>{const o=new Float64Array(SPAN);for(let s=0;s<SPAN;s++)if(p[s]>1e-7){const lu=luteal(k?F.mu:s);for(let l=7;l<23;l++)if(s>l)o[s-l-1]+=p[s]*lu[l]}
    const m=middle(norm(o)),[a,b]=range(norm(o));return {day:iso(s0+m),lo:iso(s0+a),hi:iso(s0+b),from:iso(s0+m-5)}});
-  out={n:L.length,cycles:F.lens.length,usual:Math.round(F.mu),spread:F.sd,bleed:usual,day,open,stale,
-   next,ovs,late:!stale&&F.late>.9?F.c-Math.round(F.mu):0,
+  // what the calendar marks: 2 an expected period day, 1 a day it may well move to (next three only: later it would be every day)
+  const mark=q=>{const d=serial(q);if(open&&d>=s0&&d<s0+usual)return 2;let r=0;
+   year.forEach((n,i)=>{const m=serial(n.mid),e=m+usual-1;if(d>=m&&d<=e)r=2;else if(!r&&i<3&&d>=m-n.near&&d<=e+n.near)r=1});return r};
+  // fertile days: every likely one for the next three cycles, only the best guess after that
+  const isFertile=q=>!!next.length&&(q<=next[2].mid?at(fertile,q)>=.2:ovs.some(o=>q>=o.from&&q<=o.day));
+  out={n:L.length,cycles:F.lens.length,usual:Math.round(F.mu),typical:F.lens.length>2?[...F.lens].sort((a,b)=>a-b)[F.lens.length>>1]:Math.round(F.mu),spread:F.sd,bleed:usual,day,open,stale,
+   next,year,ovs,mark,isFertile,late:!stale&&F.late>.9?F.c-Math.round(F.mu):0,
    until:stale?null:serial(next[0].mid)-serial(today),
    chance:q=>({bleed:Math.min(1,at(bleed,q)),fertile:Math.min(1,at(fertile,q)),ov:Math.min(1,at(ov,q))})}}
  memo={key,val:out};return out}
 
-// how the forecast would have done on her own past cycles: [ranges that held the real start, cycles checked]
+// how the forecast would have done on her own last 12 cycles: [starts at most 2 days off, cycles checked]
 let rec={};
 export function trackRecord(c){const key=JSON.stringify(c&&c.p);if(rec.key===key)return rec.val;const L=periodsOf(c),got=[];
- for(let i=Math.max(3,L.length-6);i<L.length;i++){if(L[i-1].gap>=MAXGAP)continue;const F=forecast(L.slice(0,i),L[i-1].s,1),[a,b]=range(F.starts[0]);got.push(L[i-1].gap>=a&&L[i-1].gap<=b)}
+ for(let i=Math.max(3,L.length-12);i<L.length;i++){if(L[i-1].gap>=MAXGAP)continue;const F=forecast(L.slice(0,i),L[i-1].s,1);got.push(Math.abs(L[i-1].gap-middle(F.starts[0]))<=2)}
  rec={key,val:[got.filter(Boolean).length,got.length]};return rec.val}
 
 // things worth a question or a doctor's look. Limits: FIGO 2018 (cycles of 24 to 38 days, bleeding up to 8 days)

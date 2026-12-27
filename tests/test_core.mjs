@@ -807,6 +807,15 @@ test("C67 cycle forecast: three dates give a sane next period, ovulation about t
  for(const n of p.next)assert.ok(n.lo<=n.mid&&n.mid<=n.hi);
  const o=dd(p.ovs[0].day,p.next[0].mid);assert.ok(o>=12&&o<=16,"ovulation "+o);assert.equal(dd(p.ovs[0].from,p.ovs[0].day),5);
  for(let i=0;i<120;i++){const c=p.chance(C.addDays("2026-12-20",i));for(const v of Object.values(c))assert.ok(v>=0&&v<=1)}});
+test("C67b cycle forecast: a year of dates, each with a give or take that grows, and a calendar that marks few days",()=>{
+ const T="2026-06-01",L=[];let d=T;for(const x of [27,30,28,26,29,31,28,27,30,28]){d=C.addDays(d,-x);L.unshift([d,C.addDays(d,4)])}
+ const c=cyc(...L,T),p=CY.predict(c,T),y=p.year,gaps=y.slice(1).map((n,i)=>dd(y[i].mid,n.mid));
+ assert.ok(y.length>=12&&y.length<=14,String(y.length));assert.ok(gaps.every(g=>g>=26&&g<=31),String(gaps));assert.deepEqual(p.next,y.slice(0,3));
+ assert.ok(y[0].near>=1&&y[0].near<=3,"near "+y[0].near);assert.ok(y.every((n,i)=>!i||n.near>=y[i-1].near));assert.ok(y.at(-1).near<=12,"near "+y.at(-1).near);
+ assert.equal(p.mark(y[5].mid),2);assert.equal(p.mark(C.addDays(y[5].mid,-1)),0);assert.equal(p.mark(C.addDays(y[0].mid,-1)),1);assert.equal(p.mark(C.addDays(T,14)),0);assert.equal(p.mark(C.addDays(T,3)),2,"the running period");
+ assert.ok(p.isFertile(p.ovs[0].day)&&p.isFertile(p.ovs[8].from)&&!p.isFertile(y[8].mid));
+ assert.equal(p.typical,28);let fe=0;for(let i=0;i<28;i++)fe+=p.isFertile(C.addDays(T,i));assert.ok(fe>=6&&fe<=13,"fertile days marked "+fe);
+ const [hit,of]=CY.trackRecord(c);assert.ok(of===8&&hit>=4&&hit<=of,hit+"/"+of)});
 test("C68 cycle forecast: a forgotten entry hardly moves it, irregular cycles widen it, a late period moves it on",()=>{
  const T="2026-06-01",mk2=(...g)=>{let d=T;const L=[];for(const x of g.reverse()){d=C.addDays(d,-x);L.unshift(d)}return cyc(...L,T)},f=(c,t=T)=>CY.predict(c,t);
  const a=f(mk2(28,29,28,29)),b=f(mk2(28,57,29));assert.ok(Math.abs(dd(a.next[0].mid,b.next[0].mid))<=2);

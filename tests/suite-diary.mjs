@@ -622,6 +622,7 @@ export default async function diary(T) {
   await A.click("[data-a=undo]");
   await A.until(`document.querySelectorAll(".cyl li").length===2`);
   await go("day");
+  check("P5 two past periods are too few for a year of dates", await count(".cyy"), 0);
   check("P5 the day page has one line about it", await count(".cyline"), 1);
   check("P6 no sideways scroll on a small phone", (await size(320), await go("cycle"), await A.ev("document.documentElement.scrollWidth<=innerWidth")), true);
   await size(390);
