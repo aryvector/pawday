@@ -18,7 +18,7 @@
 //
 // VIEW STATE `s` = buildView(me, shared, profile, date, now); viewOf(st, now) adds the UI state on top.
 // Sample constants and helpers become fields of the same shape (view edit: `weekP(s)` -> `s.weekP`, `TDN(s)` -> `s.dom`).
-//   me, name, other:{id,name}|null, people, style, theme ("dark"|"light"), flen, blen, hasLog, today, isToday, part (morning|afternoon|evening)
+//   me, name, other:{id,name}|null, people, style, theme ("dark"|"light", and "koma" on a sheet), flen, blen, hasLog, today, isToday, part (morning|afternoon|evening)
 //   date, wd (0=Mon), wkend 0|1, dom (day of month), dateTxt ("Thursday 10 December"), type, kinds:[[value,label]],
 //   types:[[value,label]] (every kind a row can be limited to, typesOf)
 //   plan:[row+{k, shared?:1, now?:1}]   the whole plan in order, own and shared rows (edit plan lists it; rows(s) filters it)
@@ -164,11 +164,13 @@ export function weekDone(get,r,date){const mon=addDays(date,-weekday(date));let 
  return n}
 
 /* ---------------- the view ---------------- */
+const themesOf=P=>P.style==="diary"?["light","dark"]:["dark","light","koma"]; // the first is the default
+const themeOf=(P,prefs)=>themesOf(P).includes(prefs.theme)?prefs.theme:themesOf(P)[0];
 export function buildView(me,shared,profile,date,now){shared=shared||{};
  const today=isoOf(now),plan=planOf(me,shared),wk=plan.find(r=>role(r,"walk")),cache=new Map(),get=d=>{if(!cache.has(d))cache.set(d,dayOf(me,shared,profile,d,plan));return cache.get(d)};
  const s=get(date),days=Object.keys(me.days||{}).filter(isDate).sort(),first=days[0]&&days[0]<date?days[0]:date,prefs=me.prefs||{},hour=new Date(now).getHours();
  Object.assign(s,{me:profile.id,name:profile.name,types:typesOf(profile),other:otherOf(profile),people:profile.people||{},style:profile.style,hasLog:hasLog(profile),
-  theme:prefs.theme||(profile.style==="diary"?"light":"dark"),flen:prefs.flen||25,blen:prefs.blen||5,
+  theme:themeOf(profile,prefs),flen:prefs.flen||25,blen:prefs.blen||5,
   today,isToday:date===today,part:hour<12?"morning":hour<18?"afternoon":"evening",dateTxt:`${FULLD[s.wd]} ${s.dom} ${FULLM[+date.slice(5,7)-1]}`});
  if(s.isToday){const m=new Date(now).getHours()*60+new Date(now).getMinutes();
   for(const r of plan){const x=/^(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/.exec(r.t||"");if(!x)continue;
@@ -284,7 +286,7 @@ export function sanitiseBackup(o,profile){
  const rows={},days={},p=isObj(o.prefs)?o.prefs:{},prefs={};
  for(const k of rk)rows[k]=cleanRow(o.rows[k]);
  for(const d of dk)days[d]=cleanDay(o.days[d]);
- if(["dark","light"].includes(p.theme))prefs.theme=p.theme;fill(prefs,"flen",int(p.flen,1,120,0));fill(prefs,"blen",int(p.blen,1,60,0));
+ if(["dark","light","koma"].includes(p.theme))prefs.theme=p.theme;fill(prefs,"flen",int(p.flen,1,120,0));fill(prefs,"blen",int(p.blen,1,60,0));
  const doc={v:1,rows,order:[...new Set((Array.isArray(o.order)?o.order:[]).filter(okKey))].slice(0,200),prefs,days};
  if(hasLog(profile)){const L=ents(o.log,5000);if(L.length>2000)return "That backup has more than 2000 finished entries.";
   doc.log={};for(const [id,e] of L){if(!isObj(e))continue;const title=str(e.title,80).trim();
@@ -390,7 +392,7 @@ export function act(st,a){
   ui.addOpen=0;ui.addDraft="";say(`added for ${dn}`,1);break}
  case "ydo":{const x=yx(),open=ydOpen(x);if(!open.length)return st;open.forEach(q=>setOn(yd,x,q));ui.ydOpen=0;say(k?`${open[0].l} done on ${lbl(yd)}`:"yesterday is filled in",1);break}
  case "ydc":{const x=yx(),open=ydOpen(x);if(!open.length)return st;if(!room(date,open.length)){say(`${dn} is full: ${EXTRA} extra rows at most`);break}open.forEach(q=>move(yd,date,q));ui.ydOpen=0;say(k?`${open[0].l} carried to ${dn}`:`${open.length} carried to ${dn}`,1);break}
- case "theme":{const cur=pf().theme||(P.style==="diary"?"light":"dark"),v=["dark","light"].includes(a.v)?a.v:cur==="dark"?"light":"dark";if(v===cur)return st;map(me,"prefs").theme=v;break}
+ case "theme":{const cur=themeOf(P,pf()),v=themesOf(P).includes(a.v)?a.v:cur==="dark"?"light":"dark";if(v===cur)return st;map(me,"prefs").theme=v;break}
  // ui only
  case "lexp":ui.exp[k]=!ui.exp[k];break;
  case "menu":ui.menu=ui.menu===k?null:k;ui.pickDay=0;break;

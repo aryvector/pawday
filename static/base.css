@@ -6,6 +6,11 @@
 @font-face{font-family:"Yusei Magic";src:url(fonts/yusei-magic.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
 @font-face{font-family:"Londrina Solid";src:url(fonts/londrina-solid.woff2) format("woff2");font-weight:400 900;font-style:normal;font-display:swap}
 @font-face{font-family:"Fredoka";src:url(fonts/fredoka.woff2) format("woff2");font-weight:300 700;font-style:normal;font-display:swap}
+@font-face{font-family:"Departure Mono";src:url(fonts/departure-mono.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Koma Hand 18";src:url(fonts/koma-hand-18.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Koma Hand 24";src:url(fonts/koma-hand-24.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Koma Hand 32";src:url(fonts/koma-hand-32.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Koma Hand 82";src:url(fonts/koma-hand-82.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
 
 html,body{margin:0}
 /* the views size themselves with container queries on the app root */

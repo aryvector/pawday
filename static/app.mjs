@@ -11,7 +11,7 @@
 //                                           text in place (s.timer.left, s.pairLink.left). Optional.
 // A view never touches the network, storage or files. Every user-made string goes through core esc(), every link through
 // core safeUrl and gets rel="noopener noreferrer". The app root has container-type:inline-size (base.css).
-// <html> carries data-style="sheet|diary" and data-theme="dark|light".
+// <html> carries data-style="sheet|diary" and data-theme="dark|light|koma" (koma: sheet only).
 //
 // s.view  gate screens, no person open: "unpaired" | "pair" | "pick". Only the fields marked [gate] exist there.
 //         a person is open: "day" | "year" | "edit" | "devices" | "log" | "cycle" | "stickers" (these three only with their feature). s is core viewOf()
@@ -19,7 +19,7 @@
 //         plus the fields below.
 // Fields app.mjs adds:
 //   [gate] view        as above
-//   [gate] theme       "dark" | "light" (on gate screens: the last theme used on this device)
+//   [gate] theme       "dark" | "light" | "koma" (on gate screens: the last theme used on this device)
 //   [gate] toast       {m, undo} | null; hidden after 6.5 s
 //   [gate] sync        {live: "on" | "off" | "busy", queue: changes waiting to be sent}. Status text: "live · in sync" when on,
 //                      "offline · N changes will sync" when off, "server busy · N changes will sync" when the server

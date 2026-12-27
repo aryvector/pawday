@@ -43,3 +43,31 @@ fontTools (`pyftsubset --layout-features=* --flavor=woff2`). Variable fonts keep
 | `fredoka.woff2` | `ofl/fredoka/Fredoka[wdth,wght].ttf` | 300-700 |
 | `yusei-magic.woff2` | `ofl/yuseimagic/YuseiMagic-Regular.ttf` | 400 |
 | `londrina-solid.woff2` | `ofl/londrinasolid/LondrinaSolid-Black.ttf` | 900 |
+
+Two more, for the koma theme, subset the same way:
+
+- `departure-mono.woff2`: Departure Mono, MIT (`static/fonts/MIT-departuremono.txt`).
+- `koma-hand-<size>.woff2`: Koma Hand, made from Short Stack (Sorkin Type Co) by cutting its letters into pixels, one
+  file per size. SIL Open Font License 1.1 (`static/fonts/OFL-komahand.txt`).
+
+## Pictures of the koma theme (static/koma/)
+
+These drawings belong to their artists and are **not** covered by this repository's licence. They were reduced to a few
+blues and to a low resolution, and the people were cut from their ground; nothing was repainted. An artist who wants a
+picture removed only has to open an issue. The hearts, stars, the strip and the glow were made for pawday.
+
+| file | what | artist | source |
+|---|---|---|---|
+| `books.png` | Juufuutei Raden | momi_chan | danbooru 12357019 |
+| `wave.png` | Juufuutei Raden, evening clothes | momi_chan | danbooru 12295699 |
+| `cardigan.png` | woman in a cardigan | nerozero | danbooru 11057109 |
+| `coffee.png` | Makima with coffee | solraka | danbooru 12024813 |
+| `dogs.png` | Makima with two dogs | maenoo | danbooru 5212785 |
+| `office.png` | office woman, original | tomatoketchup96 | danbooru 12056901 |
+| `hill.png`, in `slots.png` | hill over the city | monorisu | danbooru 4038778 |
+| `corner.png`, in `slots.png` | corner shop | arsenixc, vvcephei | danbooru 3149993 |
+| `train.png`, in `slots.png` | night train | hankachi_(okayama012) | danbooru 4894620 |
+| `comet.png`, `wall.png`, in `slots.png` | roof with a comet | whdd | danbooru 2698050 |
+| in `slots.png` | cafe | arsenixc | danbooru 4998008 |
+| in `slots.png` | rooftop | arsenixc, vvcephei | danbooru 2510256 |
+| in `slots.png` | street | arsenixc | danbooru 2497539 |

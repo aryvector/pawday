@@ -68,7 +68,7 @@ Open the printed link in your browser. To be jill as well, use a private window 
 | **Plans that change** | rows on chosen weekdays or kinds of day (home, office), a time that changes by date, rows that start or end on a date |
 | **Two people** | shared rows, ticks show who did them, live sync every 4 seconds |
 | **Your data** | backup and restore as JSON, CSV export, 30 daily copies on the server |
-| **Looks** | two styles, sheet (dark or light) and diary (day or night), each with its own accent colour |
+| **Looks** | two styles, sheet (dark, light or koma, a dating sim on an old computer) and diary (day or night), each with its own accent colour |
 | **Period tracker** | optional: mark the first and last day; it forecasts the next three periods, fertile days and ovulation as ranges, from two or three past dates. A guess from dates, not birth control. Never in the CSV |
 | **Diary extras** | a finished log of books and projects with ratings, notes and a yearly goal |
 | **Sticker game** | optional: good days earn stars that open pictures of your choice, streaks open pictures that lock again when the streak breaks, and a good week gives a surprise pack from 98 drawn stickers. Wearing a picture on a row earns it new looks. Decorate a page every month; "how it works" explains it all in the app |

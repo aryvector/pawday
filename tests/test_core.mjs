@@ -453,6 +453,8 @@ test("C38 theme: set, toggle, invalid value toggles, unchanged value is a no-op"
  assert.equal(run(st,{a:"theme",v:"dark"}),st);
  assert.equal(run(st,{a:"theme",v:"<x>"}).me.prefs.theme,"light");
  assert.equal(run(mk({profile:B}),{a:"theme"}).me.prefs.theme,"dark","night look for the diary");
+ st=run(mk(),{a:"theme",v:"koma"});assert.equal(V(st).theme,"koma");assert.equal(run(st,{a:"theme",v:"dark"}).me.prefs.theme,"dark");
+ st=mk({profile:B});assert.equal(run(st,{a:"theme",v:"koma"}).me.prefs.theme,"dark","koma is for the sheet");st.me.prefs={theme:"koma"};assert.equal(V(st).theme,"light");
 });
 
 test("C39 timer lengths: focus 5-90 and break 1-30 saved in prefs, a timed task changes only its own length",()=>{

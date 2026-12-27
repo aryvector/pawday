@@ -372,7 +372,7 @@ export default async function sheet(T) {
    const col=v=>{probe.style.color="var("+v+")";return getComputedStyle(probe).color};const out=[],r=(a,b)=>{a=L(col(a));b=L(col(b));return Math.round((Math.max(a,b)+.05)/(Math.min(a,b)+.05)*100)/100};
    for(const f of ["--fg","--mut","--acc","--pink","--err"])for(const b of ["--bg","--card","--paper"])out.push([f+"/"+b,r(f,b)]);
    out.push(["--on/--acc",r("--on","--acc")]);probe.remove();return out})()`;
-  for (const th of ["light", "dark"]) {
+  for (const th of ["light", "koma", "dark"]) {
     await A.click(`[data-a=theme][data-v=${th}]`);
     await synced();
     await A.reload();
@@ -381,6 +381,24 @@ export default async function sheet(T) {
     const r = await A.ev(contrast);
     console.log(`     contrast ${th}: min ${Math.min(...r.map(x => x[1]))}`);
     check(`S13 contrast >= 4.5 in ${th}`, r.filter(([, v]) => v < 4.5), []);
+    if (th !== "koma") { check(`S13 ${th} is the sheet`, [await has(".dsheet"), await has(".kday")], [true, false]); continue; }
+    // koma has a day layout of its own: every control of the sheet is there, the dogs walk, a row ticks, the page is capped
+    const acts = `[...new Set([...document.querySelectorAll("#app [data-a],#app [data-f]")].filter(e=>!e.closest(".toast")).map(e=>[e.dataset.a,e.dataset.f,e.dataset.k].join()))].sort()`;
+    const koma = await A.ev(acts), done = `document.querySelector(".park svg").dataset.have`, was = await A.ev(done), row = "[data-a=tick][aria-pressed=false]";
+    check("S13 koma shows the dogs", await A.ev(`document.querySelectorAll(".park .dogs .dog").length`), 2);
+    const key = await A.ev(`document.querySelector("${row}").dataset.k`);
+    await A.click(`[data-a=tick][data-k=${key}]`);
+    check("S13 koma: a tick moves the dogs on", +await A.ev(done), +was + 1);
+    await A.click(`[data-a=tick][data-k=${key}]`);
+    await size(A, 2560);
+    check("S13 koma is narrower than a wide window", await A.ev(`document.querySelector(".kday").offsetWidth`), 1320);
+    await size(A, 390);
+    check("S13 koma has no sideways scroll on a phone", await A.ev("document.documentElement.scrollWidth"), 390);
+    await size(A, 1280);
+    await A.click("[data-a=theme][data-v=dark]");
+    check("S13 koma has every control of the sheet", (await A.ev(acts)).filter(a => !koma.includes(a)), []);
+    await A.click("[data-a=theme][data-v=koma]");
+    await synced();
   }
 
   // S14 devices: list, a pairing link with a real QR code, cancel, the remove confirm
@@ -517,7 +535,7 @@ export default async function sheet(T) {
     await shot(D, "pair-390-dark");
     await D.click("#claim");
     await D.until(`document.querySelector(".app .pct")`);
-    for (const th of ["dark", "light"]) for (const w of [390, 1280]) {
+    for (const th of ["dark", "light", "koma"]) for (const w of [390, 1280]) {
       await size(D, w);
       await D.goto("about:blank"); await D.goto(URL0);
       await D.until(`document.querySelector(".app .pct")`);

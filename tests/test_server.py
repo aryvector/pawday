@@ -439,6 +439,7 @@ class Store(ServerCase):
                                    "prefs": {"theme": "dark"}, "days": {"2026-12-11": {"type": "office"}}}}, who)
             self.assertEqual(r.status, 200, r.body)
             self.assertEqual(self.state(who)["me"]["prefs"]["theme"], "dark")
+            self.patch({"me": {"prefs": {"theme": "koma"}}}, who)
             self.bad({"me": {"prefs": {"theme": "blue"}}}, who)
 
 

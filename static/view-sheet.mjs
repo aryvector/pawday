@@ -1,4 +1,4 @@
-// pawday view "sheet": the drafting sheet, dark or light. Lifted from the approved design sample, bound to
+// pawday view "sheet": the drafting sheet, dark or light, and "koma", a dating sim on an old computer (its own block below). Lifted from the approved design sample, bound to
 // the real `s` (core.mjs viewOf + the fields app.mjs adds; both documented at the top of app.mjs). Interface: render, afterPaint, tick.
 // Every user-made string goes through esc(); data-k/data-v/data-i values too.
 import {esc,safeUrl,linkLabel,hhmm,counted,isDone,away,cnt,prog,left,rows,LI,dayLbl,dayIso,yearStats,DAYN,ALL,role,rowOf,tOf,dayName,round1 as f,mmss,MON,MH,mIso,timerLen as flen,daysTxt,spanTxt,lvl} from "./core.mjs";
@@ -145,7 +145,7 @@ const MOODS=["rough","meh","okay","good","great"],ENERGY=["very low","low","okay
 const pathOf=N=>{const P=[[0,0]];let i=0,j=0;for(let n=1;n<=N;n++){if(n%3===0)j--;else i++;P.push([i,j])}return P};
 const arrow=(x,y,dir,cls)=>`<path class="${cls||"fgf"}" d="M${n1(x)} ${n1(y)}l${dir*8} -3v6z"/>`;
 function park(s,W,D){const {have,need}=cnt(s),N=need,p=prog(s),end=N>0&&have>=N,wide=W>500,H=wide?300:316;
- const ox=wide?430:70,oy=wide?150:200,tw=Math.min(wide?56:44,2*(W-ox-34)/(N+2.6)),th=tw/2,k=tw/56,ds=DET[D];
+ const ox=wide?W-370:70,oy=wide?150:200,tw=Math.min(wide?56:44,2*(W-ox-34)/(N+2.6)),th=tw/2,k=tw/56,ds=DET[D];
  const P=(i,j)=>[ox+(i-j)*tw/2,oy+(i+j)*th/2],PA=pathOf(N);
  const pts=a=>a.map(q=>q.map(n1).join(",")).join(" "),poly=a=>`<polygon points="${pts(a)}"/>`;
  const box=(i,j,w,d,h)=>{const A=P(i,j),B=P(i+w,j),C=P(i+w,j+d),Dd=P(i,j+d),u=q=>[q[0],q[1]-h];return poly([B,C,u(C),u(B)])+poly([Dd,C,u(C),u(Dd)])+poly([u(A),u(B),u(C),u(Dd)])};
@@ -170,7 +170,7 @@ function park(s,W,D){const {have,need}=cnt(s),N=need,p=prog(s),end=N>0&&have>=N,
  g+=call(end,apex[0],apex[1],apex[0],apex[1]-22*k,"home");
  // the log in the corner: a note block
  const lx=wide?24:16,ly=wide?40:26,lh=wide?20:17,sq=Math.min(13,(wide?300:220)/Math.max(N,1));
- const L1=["detail a · park walk",`1 tile = 1 row · ${N} tiles`];
+ const L1=[isK(s)?"the way home":"detail a · park walk",`1 tile = 1 row · ${N} tiles`];
  g+=`<g><text class="fgt" x="${lx}" y="${ly}">${L1[0]}</text><text x="${lx}" y="${ly+lh}">${L1[1]}</text><text class="fgt" x="${lx}" y="${ly+lh*2}">walked ${have} of ${N}</text>`
   +[...Array(N)].map((_,n)=>`<rect class="sqx${n<have?" on":""}" x="${n1(lx+n*sq)}" y="${ly+lh*3-9}" width="${n1(sq-4)}" height="9"/>`).join("")
   +`<text class="act" x="${lx}" y="${ly+lh*4}">${end?"status: home · good day.":p+"% done"}</text></g>`;
@@ -186,12 +186,13 @@ const moodFace=i=>`<svg viewBox="-16 -16 32 32" aria-hidden="true"><circle r="12
 const batt=i=>`<svg class="bt" viewBox="0 0 34 20" aria-hidden="true"><rect x="1.5" y="2.5" width="27" height="15" class="bo"/><rect x="29.5" y="7" width="3" height="6" class="bn"/>${[...Array(i+1)].map((_,j)=>`<rect x="${4+j*4.8}" y="5" width="3.4" height="10" class="bb"/>`).join("")}</svg>`;
 
 /* ---------------- shared bits ---------------- */
+const isK=s=>s.theme==="koma";
 const dateTxt=s=>esc(s.dateTxt)+(s.isToday?" · today":"");
 const nav=s=>`<button class="nb" data-a="day" data-v="${dayIso(s,-1)}" aria-label="Previous day">${ic("chevL")}</button><button class="nb" data-a="day" data-v="${s.today}"${s.isToday?' aria-current="date"':""}>today</button><button class="nb" data-a="day" data-v="${dayIso(s,1)}" aria-label="Next day">${ic("chevR")}</button>`;
 const mnav=s=>`<span class="mnav"><button class="nb" data-a="day" data-v="${mIso(s,-1)}" aria-label="previous month">${ic("chevL")}</button><button class="nb" data-a="day" data-v="${mIso(s,1)}" aria-label="next month">${ic("chevR")}</button></span>`;
 const liveP=s=>s.sync.live==="on"?`<span class="live on" role="status"><i></i>live · in sync</span>`:`<span class="live off" role="status"><i></i>${s.sync.live==="busy"?"server busy":"offline"}${s.sync.queue?` · ${s.sync.queue} change${s.sync.queue>1?"s":""} will sync`:""}</span>`;
 const MENU=[["day","today"],["year","year"],["edit","edit plan"],["devices","my devices"]];
-const lookV=s=>`<div class="look"><span>theme</span><span class="seg" role="group" aria-label="theme">${["dark","light"].map(v=>`<button data-a="theme" data-v="${v}" aria-pressed="${s.theme===v}">${v}</button>`).join("")}</span></div>`;
+const lookV=s=>`<div class="look"><span>theme</span><span class="seg" role="group" aria-label="theme">${["dark","light","koma"].map(v=>`<button data-a="theme" data-v="${v}" aria-pressed="${s.theme===v}">${v}</button>`).join("")}</span></div>`;
 const brandN=s=>s.name?esc(s.name.toLowerCase()):"paw";
 const updV=s=>s.update?`<p class="upd" role="status">A new version is ready. <button class="lk" data-a="reload">reload</button></p>`:"";
 const topBar=(s,cur)=>`<header class="top"><p class="brand">${LOGO}<span>${brandN(s)}<i>/</i>day<i class="blink">_</i></span></p>${liveP(s)}<nav class="menu" aria-label="${brandN(s)}/day">${MENU.map(([v,l])=>`<button class="mi" data-a="go" data-k="${v}"${cur===v?' aria-current="page"':""}>${l}</button>`).join("")}${s.profiles.length>1?'<button class="mi" data-a="switch">switch user</button>':""}</nav>${lookV(s)}${updV(s)}</header>`;
@@ -240,13 +241,14 @@ function rowSub(s,r){if(away(s,r))return "";let h="";const L=esc(r.l),K=esc(r.k)
  if(s.nopen===r.k){const ls=(r.links||[]).map(safeUrl).filter(Boolean);
   h+=`<div class="sub np">${r.note?`<p class="nn">${esc(r.note)}</p>`:""}${ls.length?`<ul>${ls.map(u=>`<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic("link")}${esc(linkLabel(u))}</a></li>`).join("")}</ul>`:""}</div>`}
  return h}
-const toastV=s=>`<div class="toast" role="status"${s.toast?"":" hidden"}>${REV}<span>rev: ${esc(s.toast&&s.toast.m)}</span>${s.toast&&s.toast.undo?'<button class="lk" data-a="undo">undo</button>':""}</div>`;
+const toastV=s=>`<div class="toast" role="status"${s.toast?"":" hidden"}>${REV}<span>${isK(s)?"":"rev: "}${esc(s.toast&&s.toast.m)}</span>${s.toast&&s.toast.undo?'<button class="lk" data-a="undo">undo</button>':""}</div>`;
 const addV=s=>s.addOpen?`<form class="addf" data-f="add"><label>what<input name="l" data-a="adddraft" maxlength="40" required placeholder="e.g. water the plants" value="${esc(s.addDraft)}"></label><label><span>time (optional)</span><input name="t" maxlength="12" placeholder="e.g. 6:00"></label><div class="btns"><button class="btn pri" type="submit">${ic("plus")}add for ${dayName(s)}</button><button class="btn" type="button" data-a="addx">cancel</button></div><p class="cap" style="margin:0">${s.isToday?"Only today":"Only this day"}. To have it every day, use edit plan.</p></form>`:`<button class="add" data-a="add">${ic("plus")}add for ${dayName(s)}</button>`;
 function planV(s){const R=rows(s),lf=left(s);
  return `<div class="secth"><p>// parts list · ${s.isToday?"today's plan":"the plan"}</p><span>${R.length} items · ${lf?lf+" to go":"all done"} · <button class="lk" data-a="go" data-k="edit">edit plan</button></span></div>
  <p class="hint">The clock starts a focus timer; ⋯ skips a row or moves it to another day.</p>
  <div class="bomh" aria-hidden="true"><span>item</span><span>time</span><span>description</span><span>status</span></div>
- <ul class="items">${R.map((r,i)=>`<li class="${rcls(s,r)}"><span class="bal" aria-hidden="true">${i+1}</span><span class="tm">${esc(r.t)}</span><span class="tx">${rowTx(s,r)}</span><span class="c">${ctl(s,r)}</span>${rowSub(s,r)}</li>`).join("")}</ul>${addV(s)}`}
+ ${listV(s,R)}`}
+const listV=(s,R)=>`<ul class="items">${R.map((r,i)=>`<li class="${rcls(s,r)}"><span class="bal" aria-hidden="true">${i+1}</span><span class="tm">${esc(r.t)}</span><span class="tx">${rowTx(s,r)}</span><span class="c">${ctl(s,r)}</span>${rowSub(s,r)}</li>`).join("")}</ul>${addV(s)}`;
 // one line per row still open yesterday; with more than one, the buttons above them do all at once
 const ydBtns=(s,k,l)=>`<span class="btns"><button class="btn sm" data-a="ydo"${k?` data-k="${esc(k)}"`:""}${l?` aria-label="${l} got done"`:""}>${ic("check")}${k?"it got done":"all got done"}</button><button class="btn sm" data-a="ydc"${k?` data-k="${esc(k)}"`:""}${l?` aria-label="carry ${l} to ${dayName(s)}"`:""}>${ic("move")}${k?"carry to "+dayName(s):"carry all to "+dayName(s)}</button></span>`;
 const ydV=s=>s.yd?`<div class="yd"><button class="lk" data-a="ydopen" aria-expanded="${!!s.ydOpen}">yesterday: ${s.yd} left · fill in</button>${s.ydOpen?`<div class="ydp" role="group" aria-label="left from yesterday">${s.yd>1?ydBtns(s):""}${s.ydRows.map(r=>`<span>${esc(s.ydLbl)} · <b>${esc(r.l)}</b> is not ticked</span>${ydBtns(s,r.k,s.yd>1?esc(r.l):"")}`).join("")}</div>`:""}</div>`:`<p class="yd cap">yesterday: nothing left open</p>`;
@@ -274,11 +276,11 @@ const weekV=s=>`<div class="week">${s.weekP.map(w=>`<button class="wd${w.cur?" c
 const sumV=(s,nw)=>{const wp=s.weekP,gl=s.goalL;return `<table class="sum"><thead><tr><th>day</th><th>done</th><th>up at</th><th>walk</th><th>mood</th><th>energy</th>${nw?"":"<th>note</th>"}</tr></thead><tbody>${wp.map(w=>`<tr${w.cur?' class="cur"':""}><td>${w.d}</td><td>${w.cur||w.past?w.p+"%":"–"}</td><td>${w.up}</td><td>${w.walk?w.walk+"m":"–"}</td><td class="mm">${w.mood?moodFace(w.mood-1)+`<span class="vh">${MOODS[w.mood-1]}</span>`:"–"}</td><td class="mm">${w.energy?batt(w.energy-1)+`<span class="vh">${ENERGY[w.energy-1]}</span>`:"–"}</td>${nw?"":`<td class="n">${esc(w.note)}</td>`}</tr>`).join("")}</tbody></table><p class="sumtot">${gl.map(([l,v,g])=>`${esc(l)} ${v}/${g}`).join(" · ")}${gl.length?" · ":""}walked ${s.walkWeek} min · average wake ${s.WAVG}</p>`};
 const monthV=s=>{const mn=s.mtxt.split(" ")[0],m0=s.date.slice(0,8);return `<div class="month">${MH.map(x=>`<span class="h" aria-hidden="true">${x}</span>`).join("")}${"<span></span>".repeat(s.mlead)}${s.mdays.map((q,i)=>{const d=i+1,cur=d===s.dom;
  return `<button class="md${cur?" cur":""}" data-a="day" data-v="${m0+String(d).padStart(2,"0")}" style="--o:${(q/100).toFixed(2)}" aria-label="${mn} ${d}, ${q}% done"><span>${d}</span></button>`}).join("")}</div>
- <p class="cap">denser hatch = more done</p>`};
+ <p class="cap">${isK(s)?"brighter":"denser hatch"} = more done</p>`};
 const noteV=s=>`<textarea class="note" data-a="note" maxlength="280" aria-label="one line about ${s.isToday?"today":"the day"}" placeholder="How did ${s.isToday?"today":"the day"} go?">${esc(s.note)}</textarea>`;
 /* ---------------- the day, as a sheet ---------------- */
 const pillsV=s=>{const wk=tOf(s,"wake"),bd=tOf(s,"bed");return wk||bd?`<p class="pills">${wk?`<span class="pill${s.ticks[rowOf(s,"wake").k]?" on":""}">wake ${esc(wk)}</span>`:""}${bd?`<span class="pill${s.ticks[rowOf(s,"bed").k]?" on":""}">bed by ${esc(bd)}</span>`:""}</p>`:""};
-function dayView(s,nw){const p=prog(s),{have,need}=cnt(s),hi=`Good ${s.part}, ${esc(s.name)}`;
+function dayView(s,nw){if(isK(s))return komaDay(s,nw);const p=prog(s),{have,need}=cnt(s),hi=`Good ${s.part}, ${esc(s.name)}`;
  return `<div class="day"><div class="dsheet">
  <div class="zt" aria-hidden="true">${[1,2,3,4,5,6].map(i=>`<span>${i}</span>`).join("")}</div><div class="zs" aria-hidden="true">${[..."ABCDE"].map(i=>`<span>${i}</span>`).join("")}</div>
  <div class="bk hd">${topBar(s,"day")}</div>
@@ -297,7 +299,39 @@ function dayView(s,nw){const p=prog(s),{have,need}=cnt(s),hi=`Good ${s.part}, ${
   <div class="w"><span class="k">issue</span>${syncTxt(s)}</div><div class="w">${backupBtns}</div></div>
  </div></div>`}
 // every other screen sits on one drawing sheet with a title block
-const page=(s,cur,inner,sheetNo)=>`<div class="pgw"><div class="dsheet one"><div class="bk">${topBar(s,cur)}</div><div class="bk">${inner}</div><div class="tbk" role="group" aria-label="title block"><div><span class="k">project</span>${brandN(s)}/day_</div><div><span class="k">drawn by</span>${esc(s.name)}</div><div><span class="k">sheet</span>${sheetNo} of 4</div><div><span class="k">status</span>${s.sync.live==="on"?"in sync":s.sync.live==="busy"?"server busy":"offline"}</div></div></div></div>`;
+const page=(s,cur,inner,sheetNo)=>isK(s)?komaPage(s,cur,inner):`<div class="pgw"><div class="dsheet one"><div class="bk">${topBar(s,cur)}</div><div class="bk">${inner}</div><div class="tbk" role="group" aria-label="title block"><div><span class="k">project</span>${brandN(s)}/day_</div><div><span class="k">drawn by</span>${esc(s.name)}</div><div><span class="k">sheet</span>${sheetNo} of 4</div><div><span class="k">status</span>${s.sync.live==="on"?"in sync":s.sync.live==="busy"?"server busy":"offline"}</div></div></div></div>`;
+/* ---------------- koma: the same day as a dating sim on an old computer ----------------
+   Windows with title strips, a scene with somebody in it, hearts for what is measured, stars for what is done.
+   Same data and controls as the sheet; the pictures are in static/koma (credits: THIRD_PARTY.md). */
+const KSCENE={morning:["books","corner"],afternoon:["wave","hill"],evening:["cardigan","train"]};
+const KPAGE={year:["year.sav","every day so far","cardigan","comet"],edit:["plan.txt","what a day is made of","books","corner"],devices:["phones.lst","who may come in","coffee","train"]};
+const her=n=>`<i class="her h-${n}" aria-hidden="true"></i>`;
+// on a wide screen somebody stands on either side of the page, never the one from the scene
+const sides=(a,b)=>her(a+" side l")+her(b+" side");
+const hearts=(n,max)=>`<span class="hts" aria-hidden="true">${[...Array(max)].map((_,i)=>`<i class="ht${i<n?" f":""}"></i>`).join("")}</span>`;
+const win=(cls,label,t,sub,body)=>`<section class="kw ${cls}" aria-label="${label}"><p class="kt"><b>${t}</b><span>${sub}</span><i class="ht f" aria-hidden="true"></i></p><div class="kin">${body}</div></section>`;
+function lineV(s,have,need){const n=rows(s).find(r=>counted(r)&&!isDone(s,r)&&!away(s,r));
+ return !need?"Nothing on the list. The day is yours.":!n?"All done. Come and sit down!":s.isToday?`${left(s)} to go. Next: ${esc(n.l)}${/\d/.test(n.t)?", "+esc(n.t):""}.`:`${have} of ${need} done.`}
+const skyV=s=>`<svg class="sky" viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges">${s.part==="evening"?'<path d="M9 3h4v1h-2v2h-1v6h1v2h2v1h3v1h-2v1H9v-1H7v-2H6V7h1V5h2z"/><path d="M15 5h1v3h-1zM14 6h3v1h-3z"/>':'<path d="M7 6h6v1h1v6h-1v1H7v-1H6V7h1zM9 2h2v2H9zM9 16h2v2H9zM2 9h2v2H2zM16 9h2v2h-2zM4 4h1v1H4zM15 4h1v1h-1zM4 15h1v1H4zM15 15h1v1h-1z"/>'}</svg>`;
+const slotsV=s=>`<div class="slots">${s.weekP.map((w,i)=>`<button class="slot${w.cur?" cur":""}" data-a="day" data-v="${w.iso}" aria-label="${w.d} ${w.n}, ${w.p}% done${w.mood?", mood "+MOODS[w.mood-1]:""}">${w.cur||w.past?`<i class="pic" style="--i:${i}"></i>`:'<i class="pic none">no data</i>'}<b>${w.d} ${w.n}</b>${hearts(Math.round(w.p/20),5)}<small>${w.cur||w.past?w.p+"%":"empty"}</small></button>`).join("")}</div>`;
+function komaDay(s,nw){const p=prog(s),{have,need}=cnt(s),[who1,place]=KSCENE[s.part]||KSCENE.evening,[wd,dn,mon]=s.dateTxt.split(" ");
+ const meter=(l,n,max,txt)=>`<div class="mt"><span>${esc(l)}</span>${hearts(n,max)}<small>${txt}</small></div>`;
+ return `${sides("office",who1==="cardigan"?"books":"cardigan")}<div class="kday"><div class="kbar">${topBar(s,"day")}</div>
+ <section class="kw scene s-${place}" aria-label="the day"><p class="kt"><b>our-day.scn</b><span>${esc(s.dateTxt.toLowerCase())}, ${s.part}</span><i class="ht f" aria-hidden="true"></i></p>
+  <div class="kin"><p class="pct"><b>${p}%</b><span>done · ${have} of ${need}</span></p>${her(who1)}
+  <div class="say"><h3 class="tag3">Good ${s.part}, ${esc(s.name)}${hearts(Math.round(p/100*3),3)}</h3><p class="line">${lineV(s,have,need)}</p><nav class="dnav" aria-label="Day">${nav(s)}</nav></div></div></section>
+ <section class="calc" aria-label="date"><p class="cm">${esc(mon)}</p><div class="cd"><p class="cn"><b>${esc(dn)}</b><span>${esc(wd)}</span></p>${skyV(s)}<ul class="cp" aria-hidden="true">${["morning","afternoon","evening"].map(x=>`<li${x===s.part?' class="on"':""}>${x}</li>`).join("")}</ul></div>${pillsV(s)}${typesV(s)}${ydV(s)}</section>
+ ${win("status","streaks","status","hearts in a row",`${s.streakL.map(([l,n])=>meter(l,Math.min(n,7),7,`${n} d`)).join("")}${s.goalL.map(([l,v,g])=>meter(l,v,g,`${v}/${g} week`)).join("")}${rows(s).filter(r=>r.kind==="count").map(r=>{const c=s.cnt[r.k]||0,m=Math.min(r.n,8);return meter(r.l,Math.round(c*m/r.n),m,`${c}/${r.n} today`)}).join("")}`)}
+ <figure class="kw walk park" aria-label="the day's walk"><p class="kt"><b>walk.map</b><span>tick a row and they walk one tile</span><i class="ht f" aria-hidden="true"></i></p><div class="kin">${her("dogs")}${park(s,nw?400:600,nw?"ph":"desk")}</div></figure>
+ <div class="kl">${win("plan",s.isToday?"today's plan":"the plan","star.map",`${left(s)?left(s)+" to go":"all done"}`,`${listV(s,rows(s))}<button class="lk" data-a="go" data-k="edit">${ic("pen")}edit plan</button>`)}
+ ${win("note",`one line about ${s.isToday?"today":"the day"}`,"diary.txt","one line about the day",noteV(s))}</div>
+ <div class="kr">${win("mood","mood and energy","mood",s.isToday?"how's today?":"how was the day?",moodV(s)+her("coffee"))}
+ ${win("wakew","wake time","alarm.log","avg "+s.WAVG,`<div class="wk">${wakeS(s)}</div><p class="cap">taller = earlier${s.wakeGoal!=null?" · bright = on time":""}</p>`)}
+ <section class="kw cal" aria-label="month"><div class="kt"><b>days</b><span>${esc(s.mtxt.toLowerCase())}</span>${mnav(s)}</div><div class="kin">${monthV(s)}</div></section></div>
+ ${win("weekw","this week","load.sav","seven days, pick one",slotsV(s))}
+ ${win("sums","week summary","week.log","for Sunday's review",sumV(s,nw))}
+ <p class="kf"><span>${syncTxt(s)}</span>${backupBtns}</p></div>`}
+const komaPage=(s,cur,inner)=>{const [t,sub,who1,place]=KPAGE[cur];return `${sides("office","wave")}<div class="kday"><div class="kbar">${topBar(s,cur)}</div><section class="kw kpage"><p class="kt"><b>${t}</b><span>${sub}</span><i class="ht f" aria-hidden="true"></i></p><div class="ban s-${place}" aria-hidden="true">${her(who1)}</div><div class="kin">${inner}</div></section></div>`};
 /* focus timer */
 const frOf=(s,t)=>{const tot=(t.phase==="break"?s.blen:flen(s,t))*60;return t.phase==="focus"||t.phase==="break"?1-t.left/tot:1};
 function ringV(s,t){const on=Math.round(frOf(s,t)*60);let g="";
@@ -407,7 +441,7 @@ const devView=s=>page(s,"devices",`<h3 class="hi2">My devices</h3>
 export function render(s,nw){const v=s.view;
  const body=v==="year"?yearView(s):v==="edit"?editView(s,nw):v==="devices"?devView(s):v==="pick"?pickView(s):v==="unpaired"?unpairedView(s):v==="pair"?pairView(s):dayView(s,nw);
  const gated=v==="pick"||v==="unpaired"||v==="pair";
- return `<div class="app S">${gated?updV(s):""}${body}${v==="day"?timerV(s):""}${gated?"":restoreV(s)}${toastV(s)}</div>`}
+ return `<div class="app S${isK(s)?" K":""}">${gated?updV(s):""}${body}${v==="day"?timerV(s):""}${gated?"":restoreV(s)}${toastV(s)}</div>`}
 // the dogs walk tile by tile from where they were to the new tile; the white one trails behind
 const GAP=.8;
 const W0={wpos:null,raf:0,date:null}; // where the dogs stand between paints
