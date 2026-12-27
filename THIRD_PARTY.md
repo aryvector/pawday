@@ -41,3 +41,5 @@ fontTools (`pyftsubset --layout-features=* --flavor=woff2`). Variable fonts keep
 | `gaegu-400.woff2` | `ofl/gaegu/Gaegu-Regular.ttf` | 400 |
 | `gaegu-700.woff2` | `ofl/gaegu/Gaegu-Bold.ttf` | 700 |
 | `fredoka.woff2` | `ofl/fredoka/Fredoka[wdth,wght].ttf` | 300-700 |
+| `yusei-magic.woff2` | `ofl/yuseimagic/YuseiMagic-Regular.ttf` | 400 |
+| `londrina-solid.woff2` | `ofl/londrinasolid/LondrinaSolid-Black.ttf` | 900 |

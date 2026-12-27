@@ -1,7 +1,7 @@
 /* pawday view "sheet": the drafting sheet, dark (the default) or light, from the approved design sample.
-   JetBrains Mono for the UI, Georgia for headings, square corners, thin lines. Tokens on <html>, which carries
-   data-theme="dark|light"; the app root is the size container (base.css). */
-:root{--mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;--serif:Georgia,"Iowan Old Style","Times New Roman",serif;color-scheme:dark;scrollbar-color:var(--line) var(--bg)}
+   JetBrains Mono for the UI, Yusei Magic for headings and plan rows, Londrina Solid for big numbers,
+   square corners, thin lines. Tokens on <html>, which carries data-theme="dark|light"; the app root is the size container (base.css). */
+:root{--mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;--hand:"Yusei Magic","JetBrains Mono",cursive;--digits:"Londrina Solid","Yusei Magic",sans-serif;color-scheme:dark;scrollbar-color:var(--line) var(--bg)}
 *,*::before,*::after{box-sizing:border-box;min-width:0}
 html{-webkit-font-smoothing:antialiased;--pacc:#c6ff00;--pmut:#8a8a8a;--shd:rgba(0,0,0,.45)}
 html[data-theme=light]{--pacc:#5a7300;--pmut:#6b6b6b;--shd:rgba(70,58,30,.18)}
@@ -131,7 +131,7 @@ html[data-theme=light]{--bg:#f6f4ee;--card:#fff;--paper:#fffefa;--fg:#1a1a1a;--m
 .drops i.f{background:var(--acc);border-color:var(--acc)}
 .cv{font-size:11px;color:var(--mut);margin-left:4px}
 .np{border:1px dashed var(--mut);padding:8px 12px;background:var(--card)}
-.np .nn{margin:0;font:italic 15px/1.4 var(--serif)}
+.np .nn{margin:0;font:15px/1.4 var(--hand)}
 .np ul{list-style:none;margin:2px 0 0;padding:0}
 .np a{color:var(--acc);font-size:12px;display:inline-flex;align-items:center;gap:6px;min-height:40px;overflow-wrap:anywhere}
 .addf{display:grid;gap:10px;margin-top:10px;padding:12px;border:1px dashed var(--acc);background:var(--card)}
@@ -168,7 +168,7 @@ textarea.note::placeholder{color:var(--mut);opacity:1}
 .sum{width:100%;border-collapse:collapse;font:12px var(--mono)}
 .sum th,.sum td{text-align:left;padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:middle}
 .sum th{color:var(--mut);font-weight:400;font-size:11px}
-.sum td.n{color:var(--mut);font:13px/1.4 var(--serif)}
+.sum td.n{color:var(--mut);font:13px/1.4 var(--hand)}
 .sum tr.cur td:first-child{color:var(--acc)}
 .sum .mm svg{width:18px;height:18px;display:inline-block;vertical-align:-4px}
 .sum .mm svg.bt{width:24px;height:14px}
@@ -193,19 +193,19 @@ textarea.note::placeholder{color:var(--mut);opacity:1}
 .S .ttr{display:grid;gap:8px;justify-items:end}
 @container (max-width:600px){.S .ttr{justify-items:start}}
 .S .date{font-size:11px;color:var(--mut);margin:0}
-.S .hi{font:400 34px/1.15 var(--serif);margin:2px 0 8px;letter-spacing:-.01em}
+.S .hi{font:400 34px/1.15 var(--hand);margin:2px 0 8px;letter-spacing:-.01em}
 .S .pill{border-color:var(--fg);color:var(--fg);position:relative}
 .S .pill::before{content:"";position:absolute;left:-7px;top:50%;width:6px;border-top:1px solid currentColor}
 .S .pill.on{border-color:var(--acc);color:var(--acc)}
 .S .pct{display:flex;align-items:baseline;gap:10px;margin:0}
-.S .pct b{font:400 40px/1 var(--serif);color:var(--acc)}.S .pct span{font-size:11px;color:var(--mut)}
+.S .pct b{font:400 40px/1 var(--digits);color:var(--acc)}.S .pct span{font-size:11px;color:var(--mut)}
 .S .el,.S figure{margin:0}
 .S figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:11px;color:var(--mut);margin-top:4px}
 .bomh{display:grid;grid-template-columns:30px 86px minmax(0,1fr) auto;gap:10px;font-size:10px;color:var(--mut);border-bottom:1px solid var(--fg);padding:2px 0 4px;letter-spacing:.06em}
 .S .items>li{grid-template-columns:30px 86px minmax(0,1fr) auto;gap:0 10px;border-bottom:1px solid var(--line);padding:8px 0;min-height:54px}
 .S .items>li.now{background:var(--accm);outline:1px dashed var(--acc);outline-offset:-1px}
 .S .items .ld{display:none}
-.S .items .l{font:16px/1.35 var(--serif)}
+.S .items .l{font:16px/1.35 var(--hand)}
 .S .items .sub{grid-column:3/-1}
 .bal{width:24px;height:24px;border:1px solid var(--fg);border-radius:50%;display:grid;place-items:center;font-size:10px}
 .S li.done .bal{border-color:var(--acc);color:var(--acc)}
@@ -288,11 +288,11 @@ textarea.note::placeholder{color:var(--mut);opacity:1}
 .tmr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 16px;align-items:center}
 .ring{width:128px;height:128px;position:relative;display:grid;place-items:center;align-content:center}
 .ring>svg{position:absolute;inset:0;width:100%;height:100%}
-.ring .tt{font:700 26px/1 var(--mono);font-variant-numeric:tabular-nums;position:relative}
+/* these digits differ in width: a fixed box, read from the left, keeps the minutes still while the seconds run */
+.ring .tt{font:400 32px/1 var(--digits);min-width:2.26em;text-align:left;position:relative}
 .ring .rp{font-size:10px;color:var(--mut);position:relative;margin-top:4px;letter-spacing:.1em}
 .ring .mk{fill:var(--line);stroke:var(--line);stroke-width:2}.ring .mk.on{fill:var(--acc);stroke:var(--acc)}
-.tmr h4{font:italic 22px/1.1 var(--serif);margin:0}
-.S .tmr h4{font-style:normal}
+.tmr h4{font:22px/1.1 var(--hand);margin:0}
 .tmr .for{font-size:12px;color:var(--mut)}
 .tmr .full{grid-column:1/-1}
 .stp2{display:flex;align-items:center;gap:6px}
@@ -306,8 +306,7 @@ textarea.note::placeholder{color:var(--mut);opacity:1}
 .toast .rv{width:16px;height:14px;color:var(--acc)}
 
 /* ---------- 6 · edit plan: one line per row, one editor at a time ---------- */
-.hi2{font:italic 400 28px/1.15 var(--serif);margin:0}
-.S .hi2{font-style:normal}
+.hi2{font:400 28px/1.15 var(--hand);margin:0}
 .eh{display:grid;gap:6px;margin:0 0 12px}
 .eg{display:grid;gap:18px;align-items:start}
 @container (min-width:820px){.eg{grid-template-columns:minmax(0,1fr) 420px}}
@@ -322,7 +321,7 @@ textarea.note::placeholder{color:var(--mut);opacity:1}
 .eopen>.tm{grid-row:1/3;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;line-height:1.3}
 .eopen>.kic{grid-row:1/3}
 .eopen>.l{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.S .eopen>.l{font:15px var(--serif)}
+.S .eopen>.l{font:15px var(--hand)}
 .eopen>.chs{grid-column:3;grid-row:2;display:flex;flex-wrap:wrap;gap:3px 4px}
 .eopen>.chs:empty{display:none}
 .eopen:has(>.chs:empty)>.l{grid-row:1/3}
@@ -340,8 +339,7 @@ textarea.note::placeholder{color:var(--mut);opacity:1}
 .eempty .pkp{width:200px;height:auto}
 .edb{display:grid;gap:12px}
 .edh{display:flex;align-items:center;gap:8px;justify-content:space-between}
-.edh h4{font:italic 22px/1.1 var(--serif);margin:0}
-.S .edh h4{font-style:normal}
+.edh h4{font:22px/1.1 var(--hand);margin:0}
 .eg1{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px}
 .grp{display:grid;gap:8px;border-top:1px dashed var(--mut);padding-top:10px}
 .gl{margin:0;font-size:11px;letter-spacing:.06em;color:var(--mut);font-weight:400}
@@ -416,8 +414,8 @@ textarea.note::placeholder{color:var(--mut);opacity:1}
 .pkh{display:grid;justify-items:center;gap:2px;text-align:center}
 .pkp{width:220px;height:auto}
 .who{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.S .pk h3{font:400 26px/1.2 var(--serif);margin:8px 0 14px}
-.S .who button{display:grid;grid-template-columns:auto 1fr;gap:0 10px;align-items:center;border:1px solid var(--fg);padding:12px;font:italic 20px var(--serif);background:var(--bg);min-height:72px;text-align:left}
+.S .pk h3{font:400 26px/1.2 var(--hand);margin:8px 0 14px}
+.S .who button{display:grid;grid-template-columns:auto 1fr;gap:0 10px;align-items:center;border:1px solid var(--fg);padding:12px;font:20px var(--hand);background:var(--bg);min-height:72px;text-align:left}
 .S .who button:hover{border-color:var(--c)}
 .S .who .bal{border-color:var(--c);color:var(--c);font:normal 10px var(--mono);grid-row:1/3}
 .S .who small{grid-column:2;font:11px var(--mono);color:var(--c);font-style:normal}
